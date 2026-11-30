@@ -1,0 +1,99 @@
+<?php
+
+namespace Light\Framework\Tests;
+
+use Laminas\Diactoros\Response\EmptyResponse;
+use Laminas\Diactoros\ServerRequest;
+use Light\Framework\App;
+use Light\Framework\Auth\Service;
+use Light\Framework\Database\Sql;
+use Light\Framework\Model\User;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+
+class ModelScreenTest extends TestCase
+{
+    public function testSystemValueScreensRequireTheMatchingPermission(): void
+    {
+        $user = User::Create(['username' => 'screen-test', 'join_date' => '2026-01-01']);
+        $user->save();
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system_value.list']);
+
+        $app = new App();
+        $auth = $this->createStub(Service::class);
+        $auth->method('isLogged')->willReturn(true);
+        $auth->method('getUser')->willReturn($user);
+        $app->setAuthServiceFactory(fn () => $auth);
+        $app->process(new ServerRequest(), new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return new EmptyResponse();
+            }
+        });
+
+        $query = static function (string $mode, string $model = 'SystemValue') use ($app): array {
+            $request = (new ServerRequest())->withParsedBody([
+                'query' => '{ app { modelScreen(model: "' . $model . '", mode: "' . $mode . '") } }',
+            ]);
+            return $app->execute($request)->toArray();
+        };
+
+        $index = $query('index');
+        self::assertArrayNotHasKey('errors', $index, json_encode($index));
+        self::assertSame(['name', 'value'], $index['data']['app']['modelScreen']['screen']['columns']);
+
+        $view = $query('view');
+        self::assertArrayNotHasKey('errors', $view, json_encode($view));
+        self::assertSame('multiline', $view['data']['app']['modelScreen']['fields']['value']['display']);
+
+        self::assertArrayHasKey('errors', $query('add'));
+        self::assertArrayHasKey('errors', $query('edit'));
+        self::assertArrayHasKey('errors', $query('add', 'User'));
+
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.create']);
+        $addUser = $query('add', 'User');
+        self::assertArrayNotHasKey('errors', $addUser, json_encode($addUser));
+        $definition = $addUser['data']['app']['modelScreen'];
+        self::assertSame('user_id', $definition['idField']);
+        self::assertSame('passwordPolicy', $definition['fields']['password']['validationSource']);
+        self::assertSame(['Users'], $definition['fields']['roles']['default']);
+        self::assertArrayNotHasKey('permission', $definition);
+        self::assertArrayHasKey('errors', $query('edit', 'User'));
+
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.update']);
+        $editUser = $query('edit', 'User');
+        self::assertArrayNotHasKey('errors', $editUser, json_encode($editUser));
+        $definition = $editUser['data']['app']['modelScreen'];
+        $fields = $definition['screen']['fields'];
+        self::assertContains('username', $fields);
+        self::assertNotContains('password', $fields);
+        self::assertNotContains('roles', $fields);
+        self::assertSame($fields, array_merge(...array_column($definition['screen']['groups'], 'fields')));
+
+        self::assertArrayHasKey('errors', $query('add', 'Role'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'role.add']);
+        $addRole = $query('add', 'Role');
+        self::assertArrayNotHasKey('errors', $addRole, json_encode($addRole));
+        $definition = $addRole['data']['app']['modelScreen'];
+        self::assertSame(['name', 'childs'], $definition['screen']['fields']);
+        self::assertSame('roles', $definition['fields']['childs']['optionsSource']);
+        self::assertSame(['Users'], $definition['fields']['childs']['default']);
+
+        self::assertArrayHasKey('errors', $query('index', 'UserLog'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user_log.list']);
+        $userLog = $query('index', 'UserLog');
+        self::assertArrayNotHasKey('errors', $userLog, json_encode($userLog));
+        $definition = $userLog['data']['app']['modelScreen'];
+        self::assertSame('login_dt:desc', $definition['screen']['sortBy']);
+        self::assertSame('equals', $definition['fields']['userlog_id']['searchMethod']);
+        self::assertSame('date', $definition['fields']['last_access_time']['searchType']);
+        self::assertSame(['SUCCESS', 'FAIL'], array_column($definition['fields']['result']['searchOptions'], 'value'));
+
+        $embeddedLog = $query('user', 'UserLog');
+        self::assertArrayNotHasKey('errors', $embeddedLog, json_encode($embeddedLog));
+        $embedded = $embeddedLog['data']['app']['modelScreen'];
+        self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['screen']['columns']);
+        self::assertSame($definition['fields']['result'], $embedded['fields']['result']);
+    }
+}

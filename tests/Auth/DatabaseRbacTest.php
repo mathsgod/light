@@ -16,6 +16,17 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 class DatabaseRbacTest extends TestCase
 {
+    public function testCyclicRoleRecordDoesNotPreventLaterRolesFromLoading(): void
+    {
+        Sql::insert('Role', ['name' => 'Users', 'child' => 'Power Users']);
+        Sql::insert('Role', ['name' => 'Test Role', 'child' => 'Users']);
+
+        $rbac = (new App())->getRbac();
+
+        self::assertFalse($rbac->getRole('Users')->hasDescendant('Power Users'));
+        self::assertTrue($rbac->getRole('Test Role')->hasDescendant('Users'));
+    }
+
     public function testConfiguredRolePermissionsIncludeInheritedGrantsOnlyFromYaml(): void
     {
         Sql::insert('Permission', ['role' => 'Power Users', 'value' => 'report.export']);

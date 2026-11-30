@@ -7,6 +7,11 @@ use Light\Framework\Auth\TokenManager;
 use Light\Framework\Auth\AudienceRegistry;
 use Light\Framework\Auth\DatabaseRbac;
 use Light\Framework\Extension\ExtensionInterface;
+use Light\Framework\Screen\RoleScreens;
+use Light\Framework\Screen\ScreenRegistry;
+use Light\Framework\Screen\SystemValueScreens;
+use Light\Framework\Screen\UserScreens;
+use Light\Framework\Screen\UserLogScreens;
 use GraphQL\Error\DebugFlag;
 use GraphQL\GraphQL;
 use GraphQL\Upload\UploadMiddleware;
@@ -54,6 +59,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     protected Rbac $rbac;
     /** @var array<string, list<string>> */
     private array $configuredRolePermissions = [];
+    private ?ScreenRegistry $screenRegistry = null;
     private bool $processingRequest = false;
 
     protected string $mode = "dev";
@@ -359,11 +365,17 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
         try {
             foreach (Role::Query() as $q) {
-                $this->rbac->addRole($q->name)->addPermission("#" . strtolower($q->name));
+                $parent = $this->rbac->addRole($q->name);
+                $parent->addPermission("#" . strtolower($q->name));
 
-                $this->rbac->addRole($q->child)->addPermission("#" . strtolower($q->child));
+                $child = $this->rbac->addRole($q->child);
+                $child->addPermission("#" . strtolower($q->child));
 
-                $this->rbac->getRole($q->name)->addChild($q->child);
+                if ($parent->getName() === $child->getName() || $child->hasDescendant($parent->getName())) {
+                    continue;
+                }
+
+                $parent->addChild($child);
             }
         } catch (Exception $e) {
             // may be mysql not ready
@@ -590,6 +602,19 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     public function getAudienceRegistry(): AudienceRegistry
     {
         return $this->audienceRegistry ??= new AudienceRegistry();
+    }
+
+    public function getScreenRegistry(): ScreenRegistry
+    {
+        if ($this->screenRegistry === null) {
+            $this->screenRegistry = new ScreenRegistry();
+            $this->screenRegistry->register(new RoleScreens());
+            $this->screenRegistry->register(new SystemValueScreens());
+            $this->screenRegistry->register(new UserScreens());
+            $this->screenRegistry->register(new UserLogScreens());
+        }
+
+        return $this->screenRegistry;
     }
 
     public function getContainer(): DefinitionContainerInterface

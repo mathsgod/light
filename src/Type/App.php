@@ -26,6 +26,16 @@ use TheCodingMachine\GraphQLite\Annotations\Type;
 #[Type]
 class App
 {
+    #[Field(outputType: "mixed")]
+    #[Logged]
+    public function modelScreen(
+        string $model,
+        string $mode,
+        #[Autowire] LightApp $app,
+        #[InjectUser] User $user,
+    ): array {
+        return $app->getScreenRegistry()->resolve($model, $mode, $app, $user);
+    }
 
     #[Field]
     #[Logged]

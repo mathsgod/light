@@ -115,6 +115,10 @@
               icon: sym_o_event
               to: /System/database/event
               permission: system.database.event
+            - label: Database routines
+              icon: sym_o_code
+              to: /System/database/routines
+              permission: system.database.metadata
 
             - label: Process
               icon: sym_o_memory

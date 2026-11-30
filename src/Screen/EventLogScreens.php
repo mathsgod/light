@@ -30,10 +30,16 @@ final class EventLogScreens implements ScreenProvider
         }
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'event_log.list',
             'idField' => 'eventlog_id',
             'fields' => $fields,
-            'screen' => ['columns' => array_keys($fields), 'sortBy' => 'eventlog_id:desc'],
+            'screen' => ['layout' => [[
+                'type' => 'table',
+                'model' => 'EventLog',
+                'columns' => array_keys($fields),
+                'sortBy' => 'eventlog_id:desc',
+            ]]],
         ];
     }
 }

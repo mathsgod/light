@@ -44,10 +44,16 @@ final class UserLogScreens implements ScreenProvider
         }
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'user_log.list',
             'idField' => 'userlog_id',
             'fields' => $fields,
-            'screen' => ['columns' => array_keys($fields), 'sortBy' => 'login_dt:desc'],
+            'screen' => ['layout' => [[
+                'type' => 'table',
+                'model' => 'UserLog',
+                'columns' => array_keys($fields),
+                'sortBy' => 'login_dt:desc',
+            ]]],
         ];
     }
 }

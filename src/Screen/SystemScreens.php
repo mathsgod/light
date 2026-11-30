@@ -26,19 +26,20 @@ final class SystemScreens implements ScreenProvider
         ];
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'system.index',
             'fields' => $fields,
-            'screen' => [
-                'layout' => 'stack',
-                'fields' => array_keys($fields),
-                'table' => [
+            'screen' => ['layout' => [
+                ['type' => 'view', 'fields' => array_keys($fields)],
+                [
+                    'type' => 'table',
                     'source' => 'server',
                     'columns' => [
                         ['name' => 'name', 'label' => 'Name', 'sortable' => true],
                         ['name' => 'value', 'label' => 'Value', 'display' => 'wrap'],
                     ],
                 ],
-            ],
+            ]],
         ];
     }
 }

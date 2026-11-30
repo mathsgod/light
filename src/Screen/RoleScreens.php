@@ -16,6 +16,7 @@ final class RoleScreens implements ScreenProvider
         }
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'role.add',
             'idField' => 'role_id',
             'fields' => [
@@ -27,7 +28,7 @@ final class RoleScreens implements ScreenProvider
                     'default' => ['Users'],
                 ],
             ],
-            'screen' => ['layout' => 'stack', 'fields' => ['name', 'childs']],
+            'screen' => ['layout' => [['type' => 'form', 'fields' => ['name', 'childs']]]],
         ];
     }
 }

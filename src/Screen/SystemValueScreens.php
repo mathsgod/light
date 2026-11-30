@@ -41,13 +41,24 @@ final class SystemValueScreens implements ScreenProvider
             ],
         ];
 
+        $block = match ($mode) {
+            'index' => [
+                'type' => 'table',
+                'model' => 'SystemValue',
+                'columns' => array_keys($fields),
+                'actions' => ['view', 'edit', 'delete'],
+            ],
+            'edit' => ['type' => 'form', 'fields' => array_keys($fields), 'submitMode' => 'all'],
+            'view' => ['type' => 'view', 'fields' => array_keys($fields)],
+            default => ['type' => 'form', 'fields' => array_keys($fields)],
+        };
+
         return [
+            'schemaVersion' => 1,
             'permission' => $right,
             'idField' => 'systemvalue_id',
             'fields' => $fields,
-            'screen' => $mode === 'index'
-                ? ['columns' => ['name', 'value']]
-                : ['layout' => 'stack', 'fields' => ['name', 'value']],
+            'screen' => ['layout' => [$block]],
         ];
     }
 }

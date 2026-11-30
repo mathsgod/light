@@ -25,7 +25,7 @@ final class SystemSettingsScreens implements ScreenProvider
             return null;
         }
 
-        $screen = ['layout' => 'stack', 'fields' => array_keys($fields)];
+        $form = ['type' => 'form', 'fields' => array_keys($fields)];
         if ($mode === 'security') {
             $groups = [];
             $policy = ['password_contains_uppercase', 'password_contains_lowercase', 'password_contains_numeric', 'password_contains_symbol'];
@@ -36,13 +36,14 @@ final class SystemSettingsScreens implements ScreenProvider
                     $groups[] = ['label' => 'Password policy', 'fields' => $policy];
                 }
             }
-            $screen['groups'] = $groups;
+            $form['groups'] = $groups;
         }
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'system.setting',
             'fields' => $fields,
-            'screen' => $screen,
+            'screen' => ['layout' => [$form]],
         ];
     }
 

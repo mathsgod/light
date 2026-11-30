@@ -67,21 +67,23 @@ final class UserScreens implements ScreenProvider
         }
 
         return [
+            'schemaVersion' => 1,
             'permission' => $permission,
             'idField' => 'user_id',
             'fields' => $fields,
-            'screen' => [
+            'screen' => ['layout' => [[
+                'type' => 'form',
                 'layout' => 'two-column',
                 'fields' => array_keys($fields),
                 'groups' => $groups,
-            ],
+            ]]],
         ];
     }
 
     private function view(): array
     {
         return [
-            'schemaVersion' => 2,
+            'schemaVersion' => 1,
             'permission' => 'user.view',
             'idField' => 'user_id',
             'fields' => [
@@ -136,10 +138,11 @@ final class UserScreens implements ScreenProvider
         ];
 
         return [
+            'schemaVersion' => 1,
             'permission' => 'user.list',
             'idField' => 'user_id',
             'fields' => $fields,
-            'screen' => ['columns' => array_keys($fields)],
+            'screen' => ['layout' => [['type' => 'table', 'model' => 'User', 'columns' => array_keys($fields)]]],
         ];
     }
 }

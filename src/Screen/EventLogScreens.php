@@ -11,7 +11,7 @@ final class EventLogScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
-        if ($mode !== 'index') {
+        if ($mode !== 'index' && $mode !== 'user') {
             return null;
         }
 
@@ -24,6 +24,10 @@ final class EventLogScreens implements ScreenProvider
             'created_time' => ['label' => 'Created time', 'searchType' => 'date', ...$searchable],
             'username' => ['label' => 'Username', ...$searchable],
         ];
+
+        if ($mode === 'user') {
+            unset($fields['username']);
+        }
 
         return [
             'permission' => 'event_log.list',

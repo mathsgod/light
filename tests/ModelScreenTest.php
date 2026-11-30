@@ -121,6 +121,18 @@ class ModelScreenTest extends TestCase
         self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['screen']['columns']);
         self::assertSame($definition['fields']['result'], $embedded['fields']['result']);
 
+        self::assertArrayHasKey('errors', $query('view', 'User'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.view']);
+        $userView = $query('view', 'User');
+        self::assertArrayNotHasKey('errors', $userView, json_encode($userView));
+        $viewScreen = $userView['data']['app']['modelScreen'];
+        self::assertSame(2, $viewScreen['schemaVersion']);
+        $tabs = $viewScreen['screen']['layout'][0]['items'];
+        self::assertSame(['overview', 'userlog', 'eventlog'], array_column($tabs, 'id'));
+        self::assertSame([7, 5], array_column($tabs[0]['blocks'][0]['items'], 'md'));
+        self::assertSame('user_log.list', $tabs[1]['permission']);
+        self::assertSame('event_log.list', $tabs[2]['permission']);
+
         self::assertArrayHasKey('errors', $query('index', 'User'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.list']);
         $userIndex = $query('index', 'User');

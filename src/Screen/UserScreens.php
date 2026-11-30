@@ -11,6 +11,10 @@ final class UserScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'view') {
+            return $this->view();
+        }
+
         if ($mode === 'index') {
             return $this->index();
         }
@@ -71,6 +75,46 @@ final class UserScreens implements ScreenProvider
                 'fields' => array_keys($fields),
                 'groups' => $groups,
             ],
+        ];
+    }
+
+    private function view(): array
+    {
+        return [
+            'schemaVersion' => 2,
+            'permission' => 'user.view',
+            'idField' => 'user_id',
+            'fields' => [
+                'username' => ['label' => 'Username'],
+                'first_name' => ['label' => 'First name'],
+                'last_name' => ['label' => 'Last name'],
+                'email' => ['label' => 'Email'],
+                'phone' => ['label' => 'Phone'],
+                'roles' => ['label' => 'Roles', 'display' => 'badges'],
+                'status' => ['label' => 'Status', 'labels' => ['Active', 'Inactive']],
+                'join_date' => ['label' => 'Join date'],
+                'twoFactorEnabled' => ['label' => 'Two factor authentication', 'display' => 'yes-no'],
+            ],
+            'screen' => ['layout' => [
+                ['type' => 'tabs', 'items' => [
+                    ['id' => 'overview', 'label' => 'Overview', 'icon' => 'sym_o_person', 'blocks' => [
+                        ['type' => 'columns', 'items' => [
+                            ['md' => 7, 'blocks' => [
+                                ['type' => 'view', 'fields' => ['username', 'first_name', 'last_name', 'email', 'phone']],
+                            ]],
+                            ['md' => 5, 'blocks' => [
+                                ['type' => 'view', 'fields' => ['roles', 'status', 'join_date', 'twoFactorEnabled']],
+                            ]],
+                        ]],
+                    ]],
+                    ['id' => 'userlog', 'label' => 'User log', 'icon' => 'sym_o_description', 'permission' => 'user_log.list', 'blocks' => [
+                        ['type' => 'table', 'model' => 'UserLog', 'mode' => 'user', 'filterField' => 'user_id'],
+                    ]],
+                    ['id' => 'eventlog', 'label' => 'Event log', 'icon' => 'sym_o_description', 'permission' => 'event_log.list', 'blocks' => [
+                        ['type' => 'table', 'model' => 'EventLog', 'mode' => 'user', 'filterField' => 'user_id'],
+                    ]],
+                ]],
+            ]],
         ];
     }
 

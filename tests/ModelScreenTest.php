@@ -95,5 +95,15 @@ class ModelScreenTest extends TestCase
         $embedded = $embeddedLog['data']['app']['modelScreen'];
         self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['screen']['columns']);
         self::assertSame($definition['fields']['result'], $embedded['fields']['result']);
+
+        self::assertArrayHasKey('errors', $query('index', 'System'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.index']);
+        $system = $query('index', 'System');
+        self::assertArrayNotHasKey('errors', $system, json_encode($system));
+        $definition = $system['data']['app']['modelScreen'];
+        self::assertArrayNotHasKey('idField', $definition);
+        self::assertContains('memoryAvailable', $definition['screen']['fields']);
+        self::assertSame('server', $definition['screen']['table']['source']);
+        self::assertSame(['name', 'value'], array_column($definition['screen']['table']['columns'], 'name'));
     }
 }

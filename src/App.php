@@ -9,6 +9,7 @@ use Light\Framework\Auth\DatabaseRbac;
 use Light\Framework\Extension\ExtensionInterface;
 use Light\Framework\Screen\RoleScreens;
 use Light\Framework\Screen\ScreenRegistry;
+use Light\Framework\Screen\SystemScreens;
 use Light\Framework\Screen\SystemValueScreens;
 use Light\Framework\Screen\UserScreens;
 use Light\Framework\Screen\UserLogScreens;
@@ -609,6 +610,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         if ($this->screenRegistry === null) {
             $this->screenRegistry = new ScreenRegistry();
             $this->screenRegistry->register(new RoleScreens());
+            $this->screenRegistry->register(new SystemScreens());
             $this->screenRegistry->register(new SystemValueScreens());
             $this->screenRegistry->register(new UserScreens());
             $this->screenRegistry->register(new UserLogScreens());

@@ -5,6 +5,7 @@ namespace Light\Framework;
 use Exception;
 use Light\Framework\Auth\TokenManager;
 use Light\Framework\Auth\AudienceRegistry;
+use Light\Framework\Auth\DatabaseRbac;
 use Light\Framework\Extension\ExtensionInterface;
 use GraphQL\Error\DebugFlag;
 use GraphQL\GraphQL;
@@ -20,7 +21,6 @@ use Light\Framework\Filesystem\FilesystemFactory;
 use Light\Rbac\Rbac;
 use Light\Framework\Model\Config;
 use Light\Framework\Model\MyFavorite;
-use Light\Framework\Model\Permission;
 use Light\Framework\Model\Role;
 use Light\Framework\Model\User;
 use Light\Framework\Model\UserLog;
@@ -52,6 +52,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     protected SchemaFactory $factory;
 
     protected Rbac $rbac;
+    private bool $processingRequest = false;
 
     protected string $mode = "dev";
 
@@ -147,7 +148,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
             fn () => $this->auth_service,
         ));
 
-        $this->rbac = new Rbac();
+        $this->rbac = new DatabaseRbac();
         $this->rbac->setPermissionSeparator(".");
         $this->loadRbac();
     }
@@ -374,24 +375,8 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
             $this->addRolePermissions($role, $permissions);
         }
 
-        foreach (Permission::Query() as $p) {
-            if ($p->role) {
-                $role = $this->rbac->addRole($p->role);
-                $role->addPermission($p->value);
-            }
-
-            if ($p->user_id) {
-                $user = $this->rbac->addUser($p->user_id);
-                $user->addPermission($p->value);
-            }
-        }
-
-        //load user role
-        foreach (UserRole::Query() as $ur) {
-            $role = $this->rbac->addRole($ur->role);
-            $role->addPermission("#" . strtolower($ur->role));
-
-            $this->rbac->addUser($ur->user_id, [$ur->role]);
+        if ($this->rbac instanceof DatabaseRbac) {
+            $this->rbac->loadSharedAssignments();
         }
 
         $this->container->add(Rbac::class, $this->rbac);
@@ -572,6 +557,23 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         return Config::Value("two_factor_authentication") ? true : false;
     }
 
+    /** @return list<string> */
+    public function getUserRoleNames(int $userId): array
+    {
+        if ($this->rbac instanceof DatabaseRbac) {
+            return $this->rbac->getUserRoleNames($userId);
+        }
+
+        return UserRole::roleNamesForUser($userId);
+    }
+
+    public function clearRbacUserAssignments(): void
+    {
+        if ($this->rbac instanceof DatabaseRbac) {
+            $this->rbac->clearUserAssignments();
+        }
+    }
+
     public function getRbac(): Rbac
     {
         return $this->rbac;
@@ -639,6 +641,18 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
+        $this->clearRbacUserAssignments();
+        $this->processingRequest = true;
+        try {
+            return $this->processRequest($request, $handler);
+        } finally {
+            $this->processingRequest = false;
+            $this->clearRbacUserAssignments();
+        }
+    }
+
+    private function processRequest(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
         $this->currentRequest = $request;
         if ($request->getMethod() == "OPTIONS") {
             return new EmptyResponse(200);
@@ -678,6 +692,21 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
 
     public function execute(ServerRequestInterface $request): \GraphQL\Executor\ExecutionResult
+    {
+        // GraphQL invoked by the HTTP middleware shares its assignment cache.
+        if ($this->processingRequest) {
+            return $this->executeRequest($request);
+        }
+
+        $this->clearRbacUserAssignments();
+        try {
+            return $this->executeRequest($request);
+        } finally {
+            $this->clearRbacUserAssignments();
+        }
+    }
+
+    private function executeRequest(ServerRequestInterface $request): \GraphQL\Executor\ExecutionResult
     {
         $this->currentRequest = $request;
         $this->container->add(ServerRequestInterface::class, $request, true);

@@ -338,17 +338,15 @@ class User extends \Light\Framework\Model
     public function getRoles(): array
     {
 
-        $q = UserRole::Query(["user_id" => $this->user_id]);
-        $roles = [];
-        foreach ($q as $r) {
-            $roles[] = $r->role;
+        $userId = $this->user_id;
+        if ($userId === null) {
+            return ["Everyone"];
         }
 
-        if (empty($roles)) {
-            $roles[] = "Everyone";
-        }
+        $app = self::$container?->get(App::class);
+        $roles = $app?->getUserRoleNames($userId) ?? UserRole::roleNamesForUser($userId);
 
-        return $roles;
+        return $roles === [] ? ["Everyone"] : $roles;
     }
 
 

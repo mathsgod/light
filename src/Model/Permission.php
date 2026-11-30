@@ -13,4 +13,9 @@ use TheCodingMachine\GraphQLite\Annotations\Type;
 #[MagicField(name: "role", outputType: "String")]
 class Permission extends \Light\Framework\Model
 {
+    protected function afterPersistence(bool $deleted): void
+    {
+        self::$container?->get(\Light\Framework\App::class)?->clearRbacUserAssignments();
+        parent::afterPersistence($deleted);
+    }
 }

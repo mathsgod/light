@@ -14,4 +14,15 @@ class UserRole extends \Light\Framework\Model
 {
 
     
+    /** @return list<string> */
+    public static function roleNamesForUser(int $userId): array
+    {
+        return self::Query(['user_id' => $userId])->select('role')->toArray();
+    }
+
+    protected function afterPersistence(bool $deleted): void
+    {
+        self::$container?->get(\Light\Framework\App::class)?->clearRbacUserAssignments();
+        parent::afterPersistence($deleted);
+    }
 }

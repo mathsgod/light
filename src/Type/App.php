@@ -37,6 +37,13 @@ class App
         return $app->getScreenRegistry()->resolve($model, $mode, $app, $user);
     }
 
+    #[Field(outputType: "mixed")]
+    #[Logged]
+    public function resolveScreenRoute(string $path, #[Autowire] LightApp $app, #[InjectUser] User $user): ?array
+    {
+        return $app->getScreenRegistry()->resolveRoute($path, $app, $user);
+    }
+
     #[Field]
     #[Logged]
     public function fs(): \Light\Framework\Type\Filesystem

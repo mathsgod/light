@@ -81,10 +81,35 @@ class ModelScreenTest extends TestCase
         self::assertSame(['Users'], $definition['fields']['childs']['default']);
 
         self::assertArrayHasKey('errors', $query('index', 'UserLog'));
+        $resolveRoute = static function (string $path) use ($app): array {
+            return $app->execute((new ServerRequest())->withParsedBody([
+                'query' => 'query ($path: String!) { app { resolveScreenRoute(path: $path) } }',
+                'variables' => ['path' => $path],
+            ]))->toArray();
+        };
+        $registry = $app->getScreenRegistry();
+        $registry->registerRoutePrefix('/Reports');
+        $registry->registerRoute('/Reports', 'Reports', 'UserLog', 'index',
+            ['kind' => 'collection', 'path' => ['app', 'listUserLog']], 'user_log.list');
+        $registry->registerRoute('/Reports/login-history', 'Login history', 'UserLog', 'index',
+            ['kind' => 'collection', 'path' => ['app', 'listUserLog']], 'user_log.list');
+        $path = '/Reports/login-history';
+        self::assertSame(['data' => ['app' => ['resolveScreenRoute' => null]]], $resolveRoute($path));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user_log.list']);
         $userLog = $query('index', 'UserLog');
         self::assertArrayNotHasKey('errors', $userLog, json_encode($userLog));
         $definition = $userLog['data']['app']['modelScreen'];
+        $resolved = $resolveRoute($path);
+        self::assertArrayNotHasKey('errors', $resolved, json_encode($resolved));
+        self::assertSame([
+            'title' => 'Login history',
+            'dataSource' => ['kind' => 'collection', 'path' => ['app', 'listUserLog']],
+            'screen' => $definition,
+        ], $resolved['data']['app']['resolveScreenRoute']);
+        self::assertSame(['data' => ['app' => ['resolveScreenRoute' => null]]], $resolveRoute('/Reports/unknown'));
+
+        self::assertSame('Reports', $resolveRoute('/Reports/')['data']['app']['resolveScreenRoute']['title']);
+        self::assertSame('Login history', $resolveRoute('/Reports/login-history')['data']['app']['resolveScreenRoute']['title']);
         self::assertSame('login_dt:desc', $definition['screen']['sortBy']);
         self::assertSame('equals', $definition['fields']['userlog_id']['searchMethod']);
         self::assertSame('date', $definition['fields']['last_access_time']['searchType']);
@@ -114,6 +139,18 @@ class ModelScreenTest extends TestCase
         self::assertContains('memoryAvailable', $definition['screen']['fields']);
         self::assertSame('server', $definition['screen']['table']['source']);
         self::assertSame(['name', 'value'], array_column($definition['screen']['table']['columns'], 'name'));
+        $systemPath = '/Reports/system/overview';
+        $registry->registerRoute($systemPath, 'Server', 'System', 'index',
+            ['kind' => 'record', 'path' => ['system']], 'system.server');
+        self::assertSame(['data' => ['app' => ['resolveScreenRoute' => null]]], $resolveRoute($systemPath));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.server']);
+        $overview = $resolveRoute($systemPath);
+        self::assertArrayNotHasKey('errors', $overview, json_encode($overview));
+        self::assertSame([
+            'title' => 'Server',
+            'dataSource' => ['kind' => 'record', 'path' => ['system']],
+            'screen' => $definition,
+        ], $overview['data']['app']['resolveScreenRoute']);
 
         self::assertArrayHasKey('errors', $query('general', 'SystemSettings'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.setting']);

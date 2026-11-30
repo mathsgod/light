@@ -261,6 +261,39 @@ made by the extension are not rolled back; discard the application before retryi
 
 ---
 
+## Backend-defined screens and routes
+
+Register a `ScreenProvider` with `$app->getScreenRegistry()->register($provider)` to
+define screens for an application model. A provider returns a schema and required
+permission for each supported mode. Clients can request it with
+`app.modelScreen(model: "UserLog", mode: "index")`.
+
+Managed routes are opt-in. Configure the same prefix in Nuxt Light's
+`light.managedRoutePrefixes` and register it in PHP. Register the prefix and routes
+during application startup or in an extension's `register()` method.
+
+```php
+$screens = $app->getScreenRegistry();
+$screens->registerRoutePrefix('/Reports');
+$screens->registerRoute(
+    '/Reports/login-history',
+    'Login history',
+    'UserLog',
+    'index',
+    ['kind' => 'collection', 'path' => ['app', 'listUserLog']],
+    'user_log.list',
+);
+```
+
+Use `collection` for a GraphQL list field with `data` and `meta` and a screen with
+columns and an ID field. Use `record` for a GraphQL object and a screen with
+read-only fields. The path lists the GraphQL fields from the query root.
+
+`app.resolveScreenRoute(path: "/Reports/login-history")` checks the route and
+screen permissions. The data query also enforces its own authorization. To add a
+menu link, register the same URL with `$app->addMenus()` and give it the route
+permission.
+
 ## Architecture
 
 ```

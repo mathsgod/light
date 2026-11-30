@@ -96,6 +96,15 @@ class ModelScreenTest extends TestCase
         self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['screen']['columns']);
         self::assertSame($definition['fields']['result'], $embedded['fields']['result']);
 
+        self::assertArrayHasKey('errors', $query('index', 'User'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.list']);
+        $userIndex = $query('index', 'User');
+        self::assertArrayNotHasKey('errors', $userIndex, json_encode($userIndex));
+        $definition = $userIndex['data']['app']['modelScreen'];
+        self::assertSame('user_id', $definition['idField']);
+        self::assertSame(['username', 'first_name', 'email', 'phone', 'join_date', 'has2FA'], $definition['screen']['columns']);
+        self::assertSame('date', $definition['fields']['join_date']['searchType']);
+
         self::assertArrayHasKey('errors', $query('index', 'System'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.index']);
         $system = $query('index', 'System');

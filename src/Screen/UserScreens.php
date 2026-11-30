@@ -11,6 +11,10 @@ final class UserScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'index') {
+            return $this->index();
+        }
+
         $permission = match ($mode) {
             'add' => 'user.create',
             'edit' => 'user.update',
@@ -67,6 +71,31 @@ final class UserScreens implements ScreenProvider
                 'fields' => array_keys($fields),
                 'groups' => $groups,
             ],
+        ];
+    }
+
+    private function index(): array
+    {
+        $searchable = ['sortable' => true, 'searchable' => true];
+        $fields = [
+            'username' => ['label' => 'Username', 'searchPlaceholder' => 'Search by username...', ...$searchable],
+            'first_name' => ['label' => 'First name', ...$searchable],
+            'email' => ['label' => 'Email', ...$searchable],
+            'phone' => ['label' => 'Phone', ...$searchable],
+            'join_date' => [
+                'label' => 'Join date',
+                'searchType' => 'date',
+                'searchPlaceholder' => 'Pick a date range...',
+                ...$searchable,
+            ],
+            'has2FA' => ['label' => '2FA', 'display' => 'checkmark'],
+        ];
+
+        return [
+            'permission' => 'user.list',
+            'idField' => 'user_id',
+            'fields' => $fields,
+            'screen' => ['columns' => array_keys($fields)],
         ];
     }
 }

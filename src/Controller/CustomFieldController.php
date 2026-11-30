@@ -22,7 +22,7 @@ class CustomFieldController
      * @return \Light\Framework\Model\CustomField[]
      * @param ?mixed $filters
      */
-    #[Right("customfield.list")]
+    #[Right("custom_field.list")]
     public function listCustomField(#[InjectUser] \Light\Framework\Model\User $user, $filters = null,  ?string $sort = ''): \Light\Db\Query
     {
         return CustomField::Query()->filters($filters)->sort($sort);
@@ -30,7 +30,7 @@ class CustomFieldController
 
     #[Mutation]
     #[Logged]
-    #[Right("customfield.add")]
+    #[Right("custom_field.add")]
     public function addCustomField(\Light\Framework\Input\CustomField $data, #[InjectUser] \Light\Framework\Model\User $user): int
     {
         $obj = CustomField::Create();
@@ -41,7 +41,7 @@ class CustomFieldController
 
     #[Mutation]
     #[Logged]
-    #[Right("customfield.update")]
+    #[Right("custom_field.update")]
     #[Security('obj.canUpdate(user)', failWith: false)]
     public function updateCustomField(
         #[LoadModel] CustomField $obj,
@@ -55,7 +55,7 @@ class CustomFieldController
 
     #[Mutation]
     #[Logged]
-    #[Right("customfield.delete")]
+    #[Right("custom_field.delete")]
     #[Security('obj.canDelete(user)', failWith: false)]
     public function deleteCustomField(#[LoadModel] CustomField $obj): bool
     {

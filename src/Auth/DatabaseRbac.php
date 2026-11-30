@@ -21,7 +21,7 @@ final class DatabaseRbac extends Rbac
     public function loadSharedAssignments(): void
     {
         $this->clearUserAssignments();
-        // Some deployments extend the Permission table with direct user grants.
+        // Older schemas may still have only role grants.
         $this->hasDirectUserPermissions = in_array('user_id', array_column(Sql::columns('Permission'), 'name'), true);
 
         foreach (Sql::rows('SELECT `role`, `value` FROM `Permission` WHERE OCTET_LENGTH(`role`) > 0') as $row) {

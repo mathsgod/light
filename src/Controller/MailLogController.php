@@ -19,7 +19,7 @@ class MailLogController
      * @param ?mixed $filters
      * @deprecated use app.mailLogs instead
      */
-    #[Right("maillog.list")]
+    #[Right("mail_log.list")]
     public function listMailLog(#[InjectUser] \Light\Framework\Model\User $user, $filters = null,  ?string $sort = ''): \Light\Db\Query
     {
         return MailLog::Query()->filters($filters)->sort($sort);

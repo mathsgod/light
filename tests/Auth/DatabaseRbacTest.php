@@ -5,6 +5,7 @@ namespace Light\Framework\Tests\Auth;
 use Laminas\Diactoros\Response\EmptyResponse;
 use Laminas\Diactoros\ServerRequest;
 use Light\Framework\App;
+use Light\Framework\Auth\Service;
 use Light\Framework\Database\Sql;
 use Light\Framework\Model\User;
 use Light\Framework\Model\UserRole;
@@ -48,24 +49,43 @@ class DatabaseRbacTest extends TestCase
         self::assertNull($app->getRbac()->getUser($user->user_id));
     }
 
-    public function testDirectPermissionsOnExtendedSchemaAndEmptyRoleResults(): void
+    public function testDirectPermissionsCanBeGrantedAndRevokedForOneUser(): void
     {
         $user = User::Create(['username' => 'rbac-direct-test', 'join_date' => '2026-01-01']);
         $user->save();
-        Sql::execute('ALTER TABLE `Permission` ADD COLUMN `user_id` INT NULL');
-        try {
-            Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'report.export']);
-            Sql::insert('Permission', ['user_id' => $user->user_id + 1, 'value' => 'report.import']);
-            $app = new App();
+        $other = User::Create(['username' => 'rbac-other-test', 'join_date' => '2026-01-01']);
+        $other->save();
+        $app = new App();
+        $auth = $this->createStub(Service::class);
+        $auth->method('isLogged')->willReturn(true);
+        $auth->method('isAllowed')->willReturn(true);
+        $app->setAuthServiceFactory(fn () => $auth);
+        $app->process(new ServerRequest(), new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return new EmptyResponse();
+            }
+        });
+        $mutate = static function (string $mutation, int $id) use ($app): void {
+            $query = "mutation { {$mutation}(user_id: {$id}, value: \"report.export\") }";
+            $result = $app->execute((new ServerRequest())->withParsedBody(['query' => $query]))->toArray();
+            self::assertSame(['data' => [$mutation => true]], $result);
+        };
 
-            self::assertSame(['Everyone'], $user->getRoles());
-            self::assertSame(['report.export'], $user->getPermissions($app));
-            self::assertTrue($user->can('report.export'));
-            self::assertFalse($user->can('report.import'));
-            self::assertContains('report.import', $app->getPermissions());
-        } finally {
-            Sql::execute('ALTER TABLE `Permission` DROP COLUMN `user_id`');
-        }
+        self::assertFalse($user->can('report.export'));
+        $mutate('addUserPermission', $user->user_id);
+        $mutate('addUserPermission', $user->user_id);
+        self::assertSame(['Everyone'], $user->getRoles());
+        self::assertSame(['report.export'], $user->getPermissions($app));
+        self::assertTrue($user->can('report.export'));
+        self::assertFalse($other->can('report.export'));
+        self::assertContains('report.export', $app->getPermissions());
+
+        $mutate('addUserPermission', $other->user_id);
+        $mutate('removeUserPermission', $user->user_id);
+        $mutate('removeUserPermission', $user->user_id);
+        self::assertFalse($user->can('report.export'));
+        self::assertTrue($other->can('report.export'));
     }
 
     public function testModelWritesInvalidatePreviouslyLoadedRoles(): void

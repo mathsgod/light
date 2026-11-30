@@ -109,6 +109,39 @@ class PermissionController
     }
 
     #[Mutation]
+    #[Logged]
+    #[Right("user.permission.add")]
+    public function addUserPermission(int $user_id, string $value): bool
+    {
+        if ($user_id <= 0 || trim($value) === '' || mb_strlen($value) > 100 || !User::Get($user_id)) {
+            return false;
+        }
+
+        $grant = ['user_id' => $user_id, 'value' => $value];
+        if (!Permission::Get($grant)) {
+            Permission::Create($grant)->save();
+        }
+
+        return true;
+    }
+
+    #[Mutation]
+    #[Logged]
+    #[Right("user.permission.remove")]
+    public function removeUserPermission(int $user_id, string $value): bool
+    {
+        if ($user_id <= 0) {
+            return false;
+        }
+
+        foreach (Permission::Query(['user_id' => $user_id, 'value' => $value]) as $permission) {
+            $permission->delete();
+        }
+
+        return true;
+    }
+
+    #[Mutation]
     #[Right("permission.delete")]
     public function deletePermission(int $id): bool
     {

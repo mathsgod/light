@@ -491,10 +491,38 @@
                 "name": "value",
                 "type": "varchar",
                 "length": 100
+            },
+            {
+                "name": "user_id",
+                "type": "int",
+                "unsigned": true,
+                "nullable": true
             }
         ],
         "primary_key": [
             "permission_id"
+        ],
+        "unique_keys": [
+            {
+                "name": "permission_user_value",
+                "columns": [
+                    "user_id",
+                    "value"
+                ]
+            }
+        ],
+        "foreign_keys": [
+            {
+                "columns": [
+                    "user_id"
+                ],
+                "reference_table": "User",
+                "reference_columns": [
+                    "user_id"
+                ],
+                "on_delete": "CASCADE",
+                "on_update": "CASCADE"
+            }
         ]
     },
     {

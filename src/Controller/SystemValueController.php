@@ -21,7 +21,7 @@ class SystemValueController
      * @param ?mixed $filters
      * @deprecated use { app { listSystemvalues }}
      */
-    #[Right('systemvalue.list')]
+    #[Right('system_value.list')]
     public function listSystemValue(#[InjectUser] \Light\Framework\Model\User $user, $filters = null,  ?string $sort = ''): \Light\Db\Query
     {
         return SystemValue::Query()->filters($filters)->sort($sort);
@@ -29,7 +29,7 @@ class SystemValueController
 
     #[Mutation]
     #[Logged]
-    #[Right('systemvalue.add')]
+    #[Right('system_value.add')]
     public function addSystemValue(\Light\Framework\Input\SystemValue $data, #[InjectUser] \Light\Framework\Model\User $user): int
     {
         $obj = SystemValue::Create();
@@ -40,7 +40,7 @@ class SystemValueController
 
     #[Mutation]
     #[Logged]
-    #[Right('systemvalue.update')]
+    #[Right('system_value.update')]
     #[Security('obj.canUpdate(user)', failWith: false)]
     public function updateSystemValue(
         #[LoadModel] SystemValue $obj,
@@ -53,7 +53,7 @@ class SystemValueController
 
     #[Mutation]
     #[Logged]
-    #[Right('systemvalue.delete')]
+    #[Right('system_value.delete')]
     #[Security('obj.canDelete(user)', failWith: false)]
     public function deleteSystemValue(#[LoadModel] SystemValue $obj): bool
     {

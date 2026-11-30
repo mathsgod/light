@@ -114,5 +114,19 @@ class ModelScreenTest extends TestCase
         self::assertContains('memoryAvailable', $definition['screen']['fields']);
         self::assertSame('server', $definition['screen']['table']['source']);
         self::assertSame(['name', 'value'], array_column($definition['screen']['table']['columns'], 'name'));
+
+        self::assertArrayHasKey('errors', $query('general', 'SystemSettings'));
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.setting']);
+        $general = $query('general', 'SystemSettings');
+        $security = $query('security', 'SystemSettings');
+        self::assertArrayNotHasKey('errors', $security, json_encode($security));
+        $securityScreen = $security['data']['app']['modelScreen'];
+        self::assertSame('checkbox', $securityScreen['fields']['webauthn_enabled']['input']);
+        self::assertSame('1', $securityScreen['fields']['webauthn_enabled']['default']);
+        self::assertSame('0', $securityScreen['fields']['skip_route_guard_check']['default']);
+        self::assertSame($securityScreen['screen']['fields'], array_merge(...array_column($securityScreen['screen']['groups'], 'fields')));
+        self::assertArrayNotHasKey('errors', $general, json_encode($general));
+        $definition = $general['data']['app']['modelScreen'];
+        self::assertSame(['company', 'company_logo', 'copyright_name', 'copyright_year'], $definition['screen']['fields']);
     }
 }

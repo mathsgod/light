@@ -52,6 +52,8 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     protected SchemaFactory $factory;
 
     protected Rbac $rbac;
+    /** @var array<string, list<string>> */
+    private array $configuredRolePermissions = [];
     private bool $processingRequest = false;
 
     protected string $mode = "dev";
@@ -369,9 +371,9 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
 
         /** Permissions */
-        $all = Yaml::parseFile(dirname(__DIR__) . '/permissions.yml');
+        $this->configuredRolePermissions = Yaml::parseFile(dirname(__DIR__) . '/permissions.yml');
 
-        foreach ($all as $role => $permissions) {
+        foreach ($this->configuredRolePermissions as $role => $permissions) {
             $this->addRolePermissions($role, $permissions);
         }
 
@@ -577,6 +579,12 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     public function getRbac(): Rbac
     {
         return $this->rbac;
+    }
+
+    /** @return list<string> */
+    public function getConfiguredRolePermissions(string $role): array
+    {
+        return $this->configuredRolePermissions[$role] ?? [];
     }
 
     public function getAudienceRegistry(): AudienceRegistry

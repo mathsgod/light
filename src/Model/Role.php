@@ -2,7 +2,9 @@
 
 namespace Light\Framework\Model;
 
+use Light\Framework\App;
 use Light\Rbac\Role as RbacRole;
+use TheCodingMachine\GraphQLite\Annotations\Autowire;
 use TheCodingMachine\GraphQLite\Annotations\FailWith;
 use TheCodingMachine\GraphQLite\Annotations\Field;
 use TheCodingMachine\GraphQLite\Annotations\InjectUser;
@@ -113,6 +115,42 @@ class Role extends \Light\Db\Model
     public function getPermissions(bool $children = true): array
     {
         return $this->_role->getPermissions($children);
+    }
+
+    #[Field]
+    /** @return string[] */
+    public function getConfiguredPermissions(#[Autowire] App $app, bool $children = true): array
+    {
+        if (!$children) {
+            return $app->getConfiguredRolePermissions($this->getName());
+        }
+
+        $roles = [$this->_role];
+        $visited = [];
+        $permissions = [];
+        while ($role = array_pop($roles)) {
+            $name = $role->getName();
+            if (isset($visited[$name])) {
+                continue;
+            }
+            $visited[$name] = true;
+            $permissions = [...$permissions, ...$app->getConfiguredRolePermissions($name)];
+            array_push($roles, ...$role->getChildren());
+        }
+
+        return array_values(array_unique($permissions));
+    }
+
+    #[Field]
+    /** @return string[] */
+    public function getInheritedPermissions(): array
+    {
+        $permissions = [];
+        foreach ($this->_role->getChildren() as $child) {
+            $permissions = [...$permissions, ...$child->getPermissions()];
+        }
+
+        return array_values(array_unique($permissions));
     }
 
     public function hasPermission(string $permission): bool

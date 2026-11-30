@@ -17,6 +17,8 @@ Power Users:
   - user.role.remove
   - user.change-password
   - role.getUser
+  - translate.*
+  - user_log.*
 
 Users:
   - user.profile

@@ -16,6 +16,26 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 class DatabaseRbacTest extends TestCase
 {
+    public function testConfiguredRolePermissionsIncludeInheritedGrantsOnlyFromYaml(): void
+    {
+        Sql::insert('Permission', ['role' => 'Power Users', 'value' => 'report.export']);
+        Sql::insert('Permission', ['role' => 'Users', 'value' => 'report.export']);
+        $app = new App();
+
+        foreach (['Administrators', 'Power Users'] as $name) {
+            $role = \Light\Framework\Model\Role::LoadByRole($app->getRbac()->getRole($name));
+            self::assertContains('role.getUser', $role->getConfiguredPermissions($app));
+            self::assertContains('report.export', $role->getPermissions());
+            self::assertNotContains('report.export', $role->getConfiguredPermissions($app));
+            self::assertContains('report.export', $role->getInheritedPermissions());
+        }
+
+        $powerUsers = \Light\Framework\Model\Role::LoadByRole($app->getRbac()->getRole('Power Users'));
+        self::assertContains('report.export', $powerUsers->getPermissions(false));
+        self::assertNotContains('report.export', $powerUsers->getConfiguredPermissions($app, false));
+        self::assertContains('role.getUser', $powerUsers->getConfiguredPermissions($app, false));
+    }
+
     public function testRoleReadsAreSharedWithinARequestAndRefreshedOnTheNextRequest(): void
     {
         $user = User::Create(['username' => 'rbac-test', 'join_date' => '2026-01-01']);

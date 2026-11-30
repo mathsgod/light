@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "69f4b8a667ae15abf987d0725eb1509b",
+    "content-hash": "b18bd702b466d41544fbf026f911c64c",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -2214,16 +2214,16 @@
         },
         {
             "name": "mathsgod/light-rbac",
-            "version": "v1.1.0",
+            "version": "v1.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/mathsgod/light-rbac.git",
-                "reference": "a6a0472c8c52fac4286fb0554e04b169ad521421"
+                "reference": "255f75e99289b3ea191a65133c81d57a73b42f28"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/mathsgod/light-rbac/zipball/a6a0472c8c52fac4286fb0554e04b169ad521421",
-                "reference": "a6a0472c8c52fac4286fb0554e04b169ad521421",
+                "url": "https://api.github.com/repos/mathsgod/light-rbac/zipball/255f75e99289b3ea191a65133c81d57a73b42f28",
+                "reference": "255f75e99289b3ea191a65133c81d57a73b42f28",
                 "shasum": ""
             },
             "require": {
@@ -2257,9 +2257,9 @@
             ],
             "support": {
                 "issues": "https://github.com/mathsgod/light-rbac/issues",
-                "source": "https://github.com/mathsgod/light-rbac/tree/v1.1.0"
+                "source": "https://github.com/mathsgod/light-rbac/tree/v1.2.0"
             },
-            "time": "2026-05-26T08:13:20+00:00"
+            "time": "2026-11-30T02:00:49+00:00"
         },
         {
             "name": "mathsgod/light-server",

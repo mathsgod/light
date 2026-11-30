@@ -39,6 +39,7 @@ final class EventLogScreens implements ScreenProvider
                 'model' => 'EventLog',
                 'columns' => array_keys($fields),
                 'sortBy' => 'eventlog_id:desc',
+                'actions' => $mode === 'index' ? ['view'] : [],
             ]]],
         ];
     }

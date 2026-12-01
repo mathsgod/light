@@ -11,6 +11,20 @@ final class SystemScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'package') {
+            return [
+                'permission' => 'system.package',
+                'blocks' => [[
+                    'type' => 'table',
+                    'source' => 'package',
+                    'columns' => [
+                        ['name' => 'name', 'label' => 'Name'],
+                        ['name' => 'version', 'label' => 'Version'],
+                    ],
+                ]],
+            ];
+        }
+
         if ($mode !== 'index') {
             return null;
         }
@@ -30,7 +44,9 @@ final class SystemScreens implements ScreenProvider
             'permission' => 'system.index',
             'fields' => $fields,
             'blocks' => [
-                ['type' => 'view', 'fields' => array_keys($fields)],
+                ['type' => 'card', 'blocks' => [
+                    ['type' => 'view', 'fields' => array_keys($fields), 'layout' => 'stack'],
+                ]],
                 [
                     'type' => 'table',
                     'source' => 'server',

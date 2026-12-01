@@ -310,7 +310,8 @@ class ModelScreenTest extends TestCase
         self::assertArrayNotHasKey('errors', $system, json_encode($system));
         $definition = $system['data']['app']['modelScreen'];
         self::assertArrayNotHasKey('idField', $definition);
-        self::assertContains('memoryAvailable', $definition['blocks'][0]['fields']);
+        self::assertSame('card', $definition['blocks'][0]['type']);
+        self::assertContains('memoryAvailable', $definition['blocks'][0]['blocks'][0]['fields']);
         self::assertSame('server', $definition['blocks'][1]['source']);
         self::assertSame(['name', 'value'], array_column($definition['blocks'][1]['columns'], 'name'));
         $systemPath = '/Reports/system/overview';

@@ -11,6 +11,28 @@ final class CustomFieldScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'index') {
+            $searchable = ['sortable' => true, 'searchable' => true];
+            $fields = [
+                'name' => ['label' => 'Name', ...$searchable],
+                'model' => ['label' => 'Model', ...$searchable],
+                'type' => ['label' => 'Type', ...$searchable],
+                'validation' => ['label' => 'Validation', ...$searchable],
+            ];
+
+            return [
+                'permission' => 'custom_field.list',
+                'blocks' => [[
+                    'type' => 'table',
+                    'model' => $this->model(),
+                    'idField' => 'custom_field_id',
+                    'columns' => array_keys($fields),
+                    'fields' => $fields,
+                    'actions' => ['edit', 'delete'],
+                ]],
+            ];
+        }
+
         $permission = match ($mode) {
             'add' => 'custom_field.add',
             'edit' => 'custom_field.update',

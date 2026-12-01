@@ -11,6 +11,10 @@ final class UserScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'profile-edit') {
+            return $this->profileEdit();
+        }
+
         if ($mode === 'view') {
             return $this->view();
         }
@@ -77,6 +81,35 @@ final class UserScreens implements ScreenProvider
                 'fields' => array_keys($fields),
                 'customFields' => true,
                 'groups' => $groups,
+            ]],
+        ];
+    }
+
+    private function profileEdit(): array
+    {
+        $fields = [
+            'username' => ['label' => 'Username', 'readonly' => true],
+            'email' => ['label' => 'Email', 'validation' => 'required|email'],
+            'first_name' => ['label' => 'First name', 'required' => true],
+            'last_name' => ['label' => 'Last name'],
+            'phone' => ['label' => 'Phone'],
+            'addr1' => ['label' => 'Address1'],
+            'addr2' => ['label' => 'Address2'],
+            'addr3' => ['label' => 'Address3'],
+        ];
+
+        return [
+            'permission' => null,
+            'fields' => $fields,
+            'blocks' => [[
+                'type' => 'form',
+                'layout' => 'stack',
+                'bordered' => false,
+                'fields' => array_keys($fields),
+                'groups' => [
+                    ['label' => 'Personal information', 'fields' => ['username', 'email', 'first_name', 'last_name']],
+                    ['label' => 'Contact information', 'fields' => ['phone', 'addr1', 'addr2', 'addr3']],
+                ],
             ]],
         ];
     }

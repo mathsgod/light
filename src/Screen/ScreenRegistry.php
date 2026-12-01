@@ -68,7 +68,7 @@ final class ScreenRegistry
         if ($definition === null) {
             throw new UserError('Unknown model screen.');
         }
-        if (!$user->isGranted($app, $definition['permission'])) {
+        if ($definition['permission'] !== null && !$user->isGranted($app, $definition['permission'])) {
             throw new UserError('Access denied.');
         }
 

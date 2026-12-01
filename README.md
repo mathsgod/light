@@ -196,14 +196,10 @@ CORS=             # Allowed CORS origin domain
 ## Development Server
 
 ```bash
-# Linux / macOS
 sh run.sh
-
-# Windows
-run.bat
 ```
 
-Both start `php -S 0.0.0.0:8888 router.php`.
+You can also start the server directly with `php -S 0.0.0.0:8888 router.php`.
 
 ---
 
@@ -372,9 +368,7 @@ For the full upgrade sequence, examples and deployment checks, see
 
 This major-version branch uses published light-db `^2.2.1` and GraphQLite mapper
 `^2.0` packages, backed by light-entity 1.x. A normal `composer install` does not
-require sibling source checkouts, path repositories or `@dev` flags. Contributors
-can optionally run `./dev-setup.sh` to switch to sibling source packages; those
-local development overrides must not be included in a stable application deploy.
+require sibling source checkouts, path repositories or `@dev` flags.
 The old light-oauth2 development dependency was removed because it requires
 Light 1.x; applications using that optional extension need a compatible release.
 

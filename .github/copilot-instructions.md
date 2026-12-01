@@ -7,8 +7,8 @@
 ## Commands
 
 ```bash
-# Start development server (Windows)
-run.bat                          # php -S 0.0.0.0:8888 router.php
+# Start development server
+php -S 0.0.0.0:8888 router.php
 
 # Run all tests
 ./vendor/bin/phpunit --no-coverage

@@ -30,12 +30,6 @@ stable light-db `^2.2.1` and mapper `^2.0` constraints and a normal installation
 or version overrides. Light framework's own major release remains a separate
 release step.
 
-Contributors can optionally use `./dev-setup.sh` to switch to sibling
-`../light-db-new` and `../light-db-graphqlite-mappers` sources. Composer repositories
-in a dependency are not inherited by an application: applications using custom
-source overrides must configure them at the root. Remove local path repositories,
-version overrides and `@dev` flags before stable deployment. Do not copy this
-framework's development lock file into an unrelated application.
 
 ## 2. Rename framework references
 

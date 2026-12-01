@@ -402,3 +402,25 @@ application database.
 ## Authentication
 
 Credential login, TOTP and WebAuthn are integrated with `mathsgod/light-auth`. See [integration and upgrade notes](docs/LIGHT_AUTH.md), including the existing-database `User.secret` column migration.
+
+## Record revisions
+
+Models extending `Light\Framework\Model` record updates in `EventLog` by default.
+To expose revision history, register the model during app startup or in its extension.
+
+```php
+$app->getRevisionRegistry()->register(
+    Customer::class,
+    readableFields: ['first_name', 'last_name', 'remark'],
+    restorableFields: ['first_name', 'last_name', 'remark'],
+);
+```
+
+Use an explicit field list that excludes sensitive history and ownership fields.
+The revision APIs require `revision.read` or `revision.restore` and the current
+record's read or update permission. Only existing records with integer IDs and
+update snapshots are supported. Restoration saves through the model and records
+another update in `EventLog`.
+
+In Nuxt, use `<LRevision :model-class="customerClass" :model-id="String(customer.customer_id)" />`
+with the fully qualified PHP class name and give the viewer `revision.read`.

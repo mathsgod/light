@@ -65,6 +65,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     /** @var array<string, list<string>> */
     private array $configuredRolePermissions = [];
     private ?ScreenRegistry $screenRegistry = null;
+    private ?\Light\Framework\Revision\RevisionRegistry $revisionRegistry = null;
     private \Light\Framework\GraphQL\CustomFieldRegistry $customFieldRegistry;
     private bool $processingRequest = false;
 
@@ -612,6 +613,11 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     public function getAudienceRegistry(): AudienceRegistry
     {
         return $this->audienceRegistry ??= new AudienceRegistry();
+    }
+
+    public function getRevisionRegistry(): \Light\Framework\Revision\RevisionRegistry
+    {
+        return $this->revisionRegistry ??= new \Light\Framework\Revision\RevisionRegistry();
     }
 
     public function getCustomFieldRegistry(): \Light\Framework\GraphQL\CustomFieldRegistry

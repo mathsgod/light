@@ -3,7 +3,7 @@
 namespace Light\Framework\Type;
 
 use Light\Framework\Model\User;
-use Light\Framework\Util;
+use Light\Framework\Model\EventLog;
 use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\StrictUnifiedDiffOutputBuilder;
 use TheCodingMachine\GraphQLite\Annotations\Field;
@@ -12,34 +12,14 @@ use TheCodingMachine\GraphQLite\Annotations\Type;
 #[Type]
 class Revision
 {
-    public $eventlog;
-    public function __construct(\Light\Framework\Model\EventLog $eventlog)
+    public function __construct(private EventLog $eventlog, private array $fields, private array $restorableFields)
     {
-        $this->eventlog = $eventlog;
     }
 
     #[Field]
     public function getCreatedTime(): string
     {
         return $this->eventlog->created_time;
-    }
-
-    public function retoreFields(array $fields)
-    {
-        $class = $this->eventlog->class;
-        $model_object = $class::Get($this->eventlog->id);
-        if ($model_object) {
-            foreach ($fields as $field) {
-                assert($model_object instanceof \Light\Framework\Model);
-
-                if (in_array($field, $model_object->__fields())) {
-                    $model_object->$field = $this->getContent()[$field];
-                }
-            }
-            $model_object->save();
-            return true;
-        }
-        return false;
     }
 
     #[Field(name: "revision_id")]
@@ -63,22 +43,27 @@ class Revision
     #[Field(outputType: "mixed")]
     public function getContent()
     {
-        $data = $this->eventlog->source;
+        $data = array_intersect_key((array) $this->eventlog->getSource(), array_fill_keys($this->fields, true));
         //sort by key
         ksort($data);
         return $data;
     }
 
+    /** @return string[] */
+    #[Field]
+    public function getRestorableFields(): array
+    {
+        return array_values(array_intersect($this->restorableFields, array_keys($this->getContent())));
+    }
+
     #[Field(outputType: "mixed")]
     public function getDelta()
     {
-        $source_array = Util::Sanitize($this->eventlog->source);
-        $target_array = Util::Sanitize($this->eventlog->target);
-        //find delta
+        $target = (array) $this->eventlog->getTarget();
         $delta = [];
-        foreach ($source_array as $k => $v) {
-            if ($source_array[$k] != $target_array[$k]) {
-                $delta[$k] = $target_array[$k];
+        foreach ($this->getContent() as $key => $value) {
+            if (array_key_exists($key, $target) && $value !== $target[$key]) {
+                $delta[$key] = $target[$key];
             }
         }
         //sort by key
@@ -107,12 +92,10 @@ class Revision
         foreach ($delta as $k => $v) {
 
 
-            if (is_array($source[$k])) {
-                $d = $differ->diff(json_encode($source[$k], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-            } else {
-                $d = $differ->diff($source[$k], $v);
-            }
-            $diff[$k] = $d;
+            $format = static fn ($value): string => is_string($value)
+                ? $value
+                : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            $diff[$k] = $differ->diff($format($source[$k]), $format($v));
         }
         return $diff;
     }

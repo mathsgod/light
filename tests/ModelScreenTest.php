@@ -42,6 +42,7 @@ class ModelScreenTest extends TestCase
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system_value.list']);
 
         $app = new App();
+        $app->getRevisionRegistry()->register(User::class, ['first_name', 'last_name'], ['first_name']);
         Sql::execute('CREATE TABLE Customer (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, first_name VARCHAR(100), last_name VARCHAR(100))');
         $this->customerTable = true;
         $app->getSchemaFactory()->addQueryProviderFactory(new class implements \TheCodingMachine\GraphQLite\QueryProviderFactoryInterface {
@@ -103,6 +104,24 @@ class ModelScreenTest extends TestCase
         $execute = static fn (string $query) => $app->execute(
             (new ServerRequest())->withParsedBody(['query' => $query])
         )->toArray(\GraphQL\Error\DebugFlag::INCLUDE_DEBUG_MESSAGE);
+        foreach (['revision.read', 'revision.restore'] as $right) {
+            Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => $right]);
+        }
+        $user->bind(['first_name' => 'Original', 'last_name' => 'Family'])->save();
+        $user->bind(['first_name' => 'Updated'])->save();
+        $history = $app->getContainer()->get(\Light\Framework\Controller\RevisionController::class);
+        $revision = $history->getRevisionsByModel(User::class, $user->user_id, $app, $user)[0];
+        self::assertSame(['first_name' => 'Original', 'last_name' => 'Family'], $revision->getContent());
+        self::assertSame(['first_name' => 'Updated'], $revision->getDelta());
+        self::assertSame(['first_name'], $revision->getRestorableFields());
+        try {
+            $history->restoreRevision($revision->getRevisionId(), ['last_name'], $app, $user);
+            self::fail('Expected a read-only revision field to be rejected.');
+        } catch (\GraphQL\Error\UserError $error) {
+            self::assertSame('One or more selected fields cannot be restored.', $error->getMessage());
+        }
+        self::assertTrue($history->restoreRevision($revision->getRevisionId(), ['first_name'], $app, $user));
+        self::assertSame('Original', User::Get($user->user_id)->first_name);
         foreach (['User' => 'remark', 'Role' => 'description', 'Customer' => 'remark'] as $model => $name) {
             $created = $execute('mutation { addCustomField(data: {model: "' . $model . '", name: "' . $name . '", label: "Extra information", type: "text", default_value: "Default text"}) }');
             self::assertArrayNotHasKey('errors', $created, json_encode($created));

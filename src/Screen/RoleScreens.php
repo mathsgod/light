@@ -28,7 +28,7 @@ final class RoleScreens implements ScreenProvider
                     'default' => ['Users'],
                 ],
             ],
-            'screen' => ['layout' => [['type' => 'form', 'fields' => ['name', 'childs']]]],
+            'blocks' => [['type' => 'form', 'fields' => ['name', 'childs']]],
         ];
     }
 }

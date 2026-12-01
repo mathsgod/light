@@ -34,13 +34,13 @@ final class EventLogScreens implements ScreenProvider
             'permission' => 'event_log.list',
             'idField' => 'eventlog_id',
             'fields' => $fields,
-            'screen' => ['layout' => [[
+            'blocks' => [[
                 'type' => 'table',
                 'model' => 'EventLog',
                 'columns' => array_keys($fields),
                 'sortBy' => 'eventlog_id:desc',
                 'actions' => $mode === 'index' ? ['view'] : [],
-            ]]],
+            ]],
         ];
     }
 }

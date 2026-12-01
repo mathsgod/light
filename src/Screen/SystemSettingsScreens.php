@@ -43,7 +43,7 @@ final class SystemSettingsScreens implements ScreenProvider
             'schemaVersion' => 1,
             'permission' => 'system.setting',
             'fields' => $fields,
-            'screen' => ['layout' => [$form]],
+            'blocks' => [$form],
         ];
     }
 

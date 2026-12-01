@@ -48,12 +48,12 @@ final class UserLogScreens implements ScreenProvider
             'permission' => 'user_log.list',
             'idField' => 'userlog_id',
             'fields' => $fields,
-            'screen' => ['layout' => [[
+            'blocks' => [[
                 'type' => 'table',
                 'model' => 'UserLog',
                 'columns' => array_keys($fields),
                 'sortBy' => 'login_dt:desc',
-            ]]],
+            ]],
         ];
     }
 }

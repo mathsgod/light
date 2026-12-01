@@ -48,14 +48,14 @@ class ModelScreenTest extends TestCase
             'model' => 'SystemValue',
             'columns' => ['name', 'value'],
             'actions' => ['view', 'edit', 'delete'],
-        ], $indexScreen['screen']['layout'][0]);
+        ], $indexScreen['blocks'][0]);
 
         $view = $query('view');
         self::assertArrayNotHasKey('errors', $view, json_encode($view));
         $valueView = $view['data']['app']['modelScreen'];
         self::assertSame(1, $valueView['schemaVersion']);
         self::assertSame('multiline', $valueView['fields']['value']['display']);
-        self::assertSame([['type' => 'view', 'fields' => ['name', 'value']]], $valueView['screen']['layout']);
+        self::assertSame([['type' => 'view', 'fields' => ['name', 'value']]], $valueView['blocks']);
 
         self::assertArrayHasKey('errors', $query('add'));
         self::assertArrayHasKey('errors', $query('edit'));
@@ -65,7 +65,7 @@ class ModelScreenTest extends TestCase
         $valueEditScreen = $valueEdit['data']['app']['modelScreen'];
         self::assertSame(1, $valueEditScreen['schemaVersion']);
         self::assertTrue($valueEditScreen['fields']['value']['autogrow']);
-        self::assertSame([['type' => 'form', 'fields' => ['name', 'value'], 'submitMode' => 'all']], $valueEditScreen['screen']['layout']);
+        self::assertSame([['type' => 'form', 'fields' => ['name', 'value'], 'submitMode' => 'all']], $valueEditScreen['blocks']);
         self::assertArrayHasKey('errors', $query('add', 'User'));
 
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.create']);
@@ -82,18 +82,18 @@ class ModelScreenTest extends TestCase
         $editUser = $query('edit', 'User');
         self::assertArrayNotHasKey('errors', $editUser, json_encode($editUser));
         $definition = $editUser['data']['app']['modelScreen'];
-        $fields = $definition['screen']['layout'][0]['fields'];
+        $fields = $definition['blocks'][0]['fields'];
         self::assertContains('username', $fields);
         self::assertNotContains('password', $fields);
         self::assertNotContains('roles', $fields);
-        self::assertSame($fields, array_merge(...array_column($definition['screen']['layout'][0]['groups'], 'fields')));
+        self::assertSame($fields, array_merge(...array_column($definition['blocks'][0]['groups'], 'fields')));
 
         self::assertArrayHasKey('errors', $query('add', 'Role'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'role.add']);
         $addRole = $query('add', 'Role');
         self::assertArrayNotHasKey('errors', $addRole, json_encode($addRole));
         $definition = $addRole['data']['app']['modelScreen'];
-        self::assertSame(['name', 'childs'], $definition['screen']['layout'][0]['fields']);
+        self::assertSame(['name', 'childs'], $definition['blocks'][0]['fields']);
         self::assertSame('roles', $definition['fields']['childs']['optionsSource']);
         self::assertSame(['Users'], $definition['fields']['childs']['default']);
 
@@ -127,7 +127,7 @@ class ModelScreenTest extends TestCase
 
         self::assertSame('Reports', $resolveRoute('/Reports/')['data']['app']['resolveScreenRoute']['title']);
         self::assertSame('Login history', $resolveRoute('/Reports/login-history')['data']['app']['resolveScreenRoute']['title']);
-        self::assertSame('login_dt:desc', $definition['screen']['layout'][0]['sortBy']);
+        self::assertSame('login_dt:desc', $definition['blocks'][0]['sortBy']);
         self::assertSame('equals', $definition['fields']['userlog_id']['searchMethod']);
         self::assertSame('date', $definition['fields']['last_access_time']['searchType']);
         self::assertSame(['SUCCESS', 'FAIL'], array_column($definition['fields']['result']['searchOptions'], 'value'));
@@ -135,7 +135,7 @@ class ModelScreenTest extends TestCase
         $embeddedLog = $query('user', 'UserLog');
         self::assertArrayNotHasKey('errors', $embeddedLog, json_encode($embeddedLog));
         $embedded = $embeddedLog['data']['app']['modelScreen'];
-        self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['screen']['layout'][0]['columns']);
+        self::assertSame(['userlog_id', 'login_dt', 'last_access_time', 'logout_dt', 'result', 'user_agent'], $embedded['blocks'][0]['columns']);
         self::assertSame($definition['fields']['result'], $embedded['fields']['result']);
 
         self::assertArrayHasKey('errors', $query('view', 'User'));
@@ -144,7 +144,7 @@ class ModelScreenTest extends TestCase
         self::assertArrayNotHasKey('errors', $userView, json_encode($userView));
         $viewScreen = $userView['data']['app']['modelScreen'];
         self::assertSame(1, $viewScreen['schemaVersion']);
-        $tabs = $viewScreen['screen']['layout'][0]['items'];
+        $tabs = $viewScreen['blocks'][0]['items'];
         self::assertSame(['overview', 'userlog', 'eventlog'], array_column($tabs, 'id'));
         self::assertSame([7, 5], array_column($tabs[0]['blocks'][0]['items'], 'md'));
         self::assertSame('user_log.list', $tabs[1]['permission']);
@@ -156,8 +156,16 @@ class ModelScreenTest extends TestCase
         self::assertArrayNotHasKey('errors', $userIndex, json_encode($userIndex));
         $definition = $userIndex['data']['app']['modelScreen'];
         self::assertSame('user_id', $definition['idField']);
-        self::assertSame(['username', 'first_name', 'email', 'phone', 'join_date', 'has2FA'], $definition['screen']['layout'][0]['columns']);
+        self::assertSame(['username', 'first_name', 'email', 'phone', 'join_date', 'has2FA'], $definition['blocks'][0]['columns']);
         self::assertSame('date', $definition['fields']['join_date']['searchType']);
+        $userIndexLayout = $query('index-layout', 'User');
+        self::assertArrayNotHasKey('errors', $userIndexLayout, json_encode($userIndexLayout));
+        $userIndexTabs = $userIndexLayout['data']['app']['modelScreen']['blocks'][0];
+        self::assertSame('tabs', $userIndexTabs['type']);
+        self::assertSame('tab', $userIndexTabs['routeQuery']);
+        self::assertSame(['active', 'inactive'], array_column($userIndexTabs['items'], 'id'));
+        self::assertSame(['status' => 0], $userIndexTabs['items'][0]['blocks'][0]['filters']);
+        self::assertSame(['status' => 1], $userIndexTabs['items'][1]['blocks'][0]['filters']);
 
         self::assertArrayHasKey('errors', $query('index', 'System'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system.index']);
@@ -165,9 +173,9 @@ class ModelScreenTest extends TestCase
         self::assertArrayNotHasKey('errors', $system, json_encode($system));
         $definition = $system['data']['app']['modelScreen'];
         self::assertArrayNotHasKey('idField', $definition);
-        self::assertContains('memoryAvailable', $definition['screen']['layout'][0]['fields']);
-        self::assertSame('server', $definition['screen']['layout'][1]['source']);
-        self::assertSame(['name', 'value'], array_column($definition['screen']['layout'][1]['columns'], 'name'));
+        self::assertContains('memoryAvailable', $definition['blocks'][0]['fields']);
+        self::assertSame('server', $definition['blocks'][1]['source']);
+        self::assertSame(['name', 'value'], array_column($definition['blocks'][1]['columns'], 'name'));
         $systemPath = '/Reports/system/overview';
         $registry->registerRoute($systemPath, 'Server', 'System', 'index',
             ['kind' => 'record', 'path' => ['system']], 'system.server');
@@ -190,9 +198,9 @@ class ModelScreenTest extends TestCase
         self::assertSame('checkbox', $securityScreen['fields']['webauthn_enabled']['input']);
         self::assertSame('1', $securityScreen['fields']['webauthn_enabled']['default']);
         self::assertSame('0', $securityScreen['fields']['skip_route_guard_check']['default']);
-        self::assertSame($securityScreen['screen']['layout'][0]['fields'], array_merge(...array_column($securityScreen['screen']['layout'][0]['groups'], 'fields')));
+        self::assertSame($securityScreen['blocks'][0]['fields'], array_merge(...array_column($securityScreen['blocks'][0]['groups'], 'fields')));
         self::assertArrayNotHasKey('errors', $general, json_encode($general));
         $definition = $general['data']['app']['modelScreen'];
-        self::assertSame(['company', 'company_logo', 'copyright_name', 'copyright_year'], $definition['screen']['layout'][0]['fields']);
+        self::assertSame(['company', 'company_logo', 'copyright_name', 'copyright_year'], $definition['blocks'][0]['fields']);
     }
 }

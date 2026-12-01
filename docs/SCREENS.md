@@ -30,15 +30,13 @@ final class ServerOverviewScreens implements ScreenProvider
                 'hostname' => ['label' => 'Hostname'],
                 'os' => ['label' => 'Operating system'],
             ],
-            'screen' => [
-                'layout' => [
-                    [
-                        'type' => 'card',
-                        'title' => 'Server',
-                        'minimizable' => true,
-                        'blocks' => [
-                            ['type' => 'view', 'fields' => ['hostname', 'os']],
-                        ],
+            'blocks' => [
+                [
+                    'type' => 'card',
+                    'title' => 'Server',
+                    'minimizable' => true,
+                    'blocks' => [
+                        ['type' => 'view', 'fields' => ['hostname', 'os']],
                     ],
                 ],
             ],
@@ -54,7 +52,7 @@ $screens = $app->getScreenRegistry();
 $screens->register(new ServerOverviewScreens());
 ```
 
-The registry supplies `schemaVersion` 1. Keep field metadata in the outer `fields` map, keyed by GraphQL field name. Use those keys in a block's `fields` or `columns` list. Put `idField` at the outer level when the screen needs a row key or a record ID for related tables.
+The registry supplies `schemaVersion` 1. Put `blocks` at the top level alongside the optional `fields` map and `idField`. Key shared field metadata by GraphQL field name and reference those keys in a block's `fields` or `columns` list. Use the outer `idField` for a shared row key or for the record ID used by related tables.
 
 The client can fetch the definition with `app.modelScreen(model: "ServerOverview", mode: "view")`. A custom Nuxt page can call `useScreenLayout('ServerOverview', 'view')` and pass the returned blocks and fields, plus its data record, to `LScreenLayout`.
 
@@ -74,7 +72,7 @@ $screens->registerRoute(
 );
 ```
 
-`path` follows GraphQL fields from the query root. The example loads a single record from `system`. For a collection, use `kind => 'collection'` and a list field that returns `data` and `meta`. The screen needs an outer `idField` and a table block with column names.
+`path` follows GraphQL fields from the query root. The example loads a single record from `system`. For a collection, use `kind => 'collection'` and a list field that returns `data` and `meta`. Each collection table needs column names and an `idField` on the table or the outer schema.
 
 The route registry checks the route permission, then the provider's screen permission. The GraphQL data query enforces its own access rules. If you add the route to a menu, use the same URL and route permission.
 
@@ -86,7 +84,28 @@ The route registry checks the route permission, then the provider's screen permi
 | `view` | `fields` lists read-only fields from the record. |
 | `form` | `fields`, with optional `layout` (`stack` or `two-column`), `groups`, and `submitMode` (`all`). Use a custom Nuxt page to supply the form route and any dynamic options or validation. |
 | `columns` | `items` contains columns with an `md` width and child `blocks`. |
-| `tabs` | `items` contains tabs with `id`, `label`, and child `blocks`. `icon` and `permission` are optional. |
-| `table` | `columns` lists field names. `sortBy` and `actions` are optional. Use `model` for model-based loading. A managed collection uses its route data source. |
+| `tabs` | `items` contains tabs with `id`, `label`, and child `blocks`. `icon` and `permission` are optional. Set `routeQuery` on the block to store the active tab ID in that URL query parameter. |
+| `table` | `columns` lists field names. `filters` sets fixed filters, and `name` saves table settings separately. `sortBy` and `actions` are optional. Use `model` for model-based loading. A managed collection uses its route data source. |
 | `table` from a record | `source` names an array on the record. Each entry in `columns` defines its own `name`, `label`, and other column metadata. |
 | Related `table` | `model`, `mode`, and `filterField` load rows filtered by the current record ID. |
+
+### Per-table field metadata
+
+For a table with named columns, define `fields` on the block to give the table its own labels, search settings, and display formats.
+
+```php
+[
+    'type' => 'table',
+    'model' => 'EventLog',
+    'idField' => 'eventlog_id',
+    'columns' => ['created_time', 'action'],
+    'fields' => [
+        'created_time' => ['label' => 'Event time', 'sortable' => true],
+        'action' => ['label' => 'Action'],
+    ],
+]
+```
+
+Each local definition replaces the shared definition for that column. Columns without a local definition use the outer `fields` map. Omit the outer map if all tables define their metadata locally and no other blocks need shared fields.
+
+Set `idField` on a table with named columns to use its own row key, such as `eventlog_id` for an Event Log table and `userlog_id` for a User Log table. Tables without a local `idField` use the outer value.

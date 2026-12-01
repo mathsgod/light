@@ -58,7 +58,7 @@ final class SystemValueScreens implements ScreenProvider
             'permission' => $right,
             'idField' => 'systemvalue_id',
             'fields' => $fields,
-            'screen' => ['layout' => [$block]],
+            'blocks' => [$block],
         ];
     }
 }

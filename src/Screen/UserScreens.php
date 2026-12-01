@@ -15,8 +15,8 @@ final class UserScreens implements ScreenProvider
             return $this->view();
         }
 
-        if ($mode === 'index') {
-            return $this->index();
+        if ($mode === 'index' || $mode === 'index-layout') {
+            return $this->index($mode === 'index-layout');
         }
 
         $permission = match ($mode) {
@@ -71,12 +71,12 @@ final class UserScreens implements ScreenProvider
             'permission' => $permission,
             'idField' => 'user_id',
             'fields' => $fields,
-            'screen' => ['layout' => [[
+            'blocks' => [[
                 'type' => 'form',
                 'layout' => 'two-column',
                 'fields' => array_keys($fields),
                 'groups' => $groups,
-            ]]],
+            ]],
         ];
     }
 
@@ -97,7 +97,7 @@ final class UserScreens implements ScreenProvider
                 'join_date' => ['label' => 'Join date'],
                 'twoFactorEnabled' => ['label' => 'Two factor authentication', 'display' => 'yes-no'],
             ],
-            'screen' => ['layout' => [
+            'blocks' => [
                 ['type' => 'tabs', 'items' => [
                     ['id' => 'overview', 'label' => 'Overview', 'icon' => 'sym_o_person', 'blocks' => [
                         ['type' => 'columns', 'items' => [
@@ -116,11 +116,11 @@ final class UserScreens implements ScreenProvider
                         ['type' => 'table', 'model' => 'EventLog', 'mode' => 'user', 'filterField' => 'user_id'],
                     ]],
                 ]],
-            ]],
+            ],
         ];
     }
 
-    private function index(): array
+    private function index(bool $withTabs): array
     {
         $searchable = ['sortable' => true, 'searchable' => true];
         $fields = [
@@ -137,12 +137,31 @@ final class UserScreens implements ScreenProvider
             'has2FA' => ['label' => '2FA', 'display' => 'checkmark'],
         ];
 
+        $table = ['type' => 'table', 'model' => 'User', 'columns' => array_keys($fields)];
+        $layout = [$table];
+        if ($withTabs) {
+            $tabs = [];
+            foreach (['active' => 0, 'inactive' => 1] as $id => $status) {
+                $tabs[] = [
+                    'id' => $id,
+                    'label' => ucfirst($id),
+                    'blocks' => [[
+                        ...$table,
+                        'name' => 'user-' . $id,
+                        'filters' => ['status' => $status],
+                        'actions' => ['view', 'update', 'delete'],
+                    ]],
+                ];
+            }
+            $layout = [['type' => 'tabs', 'routeQuery' => 'tab', 'items' => $tabs]];
+        }
+
         return [
             'schemaVersion' => 1,
             'permission' => 'user.list',
             'idField' => 'user_id',
             'fields' => $fields,
-            'screen' => ['layout' => [['type' => 'table', 'model' => 'User', 'columns' => array_keys($fields)]]],
+            'blocks' => $layout,
         ];
     }
 }

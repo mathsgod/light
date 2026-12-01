@@ -29,7 +29,7 @@ final class SystemScreens implements ScreenProvider
             'schemaVersion' => 1,
             'permission' => 'system.index',
             'fields' => $fields,
-            'screen' => ['layout' => [
+            'blocks' => [
                 ['type' => 'view', 'fields' => array_keys($fields)],
                 [
                     'type' => 'table',
@@ -39,7 +39,7 @@ final class SystemScreens implements ScreenProvider
                         ['name' => 'value', 'label' => 'Value', 'display' => 'wrap'],
                     ],
                 ],
-            ]],
+            ],
         ];
     }
 }

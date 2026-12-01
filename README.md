@@ -263,6 +263,8 @@ made by the extension are not rolled back; discard the application before retryi
 
 ## Backend-defined screens and routes
 
+See the [Screens guide](docs/SCREENS.md) for a complete provider example, a nested card layout, and managed route setup.
+
 Register a `ScreenProvider` with `$app->getScreenRegistry()->register($provider)` to
 define screens for an application model. A provider returns a schema and required
 permission for each supported mode. Clients can request it with

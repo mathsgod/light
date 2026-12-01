@@ -11,6 +11,19 @@ final class PermissionScreens implements ScreenProvider
 
     public function screen(string $mode): ?array
     {
+        if ($mode === 'add') {
+            $fields = [
+                'value' => ['label' => 'Permission name', 'required' => true],
+                'roles' => ['label' => 'Roles', 'input' => 'option-group', 'optionsSource' => 'roles', 'default' => []],
+            ];
+
+            return [
+                'permission' => 'role.permission.add',
+                'fields' => $fields,
+                'blocks' => [['type' => 'form', 'fields' => array_keys($fields)]],
+            ];
+        }
+
         if ($mode !== 'index') {
             return null;
         }

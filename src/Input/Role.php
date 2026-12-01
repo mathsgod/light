@@ -16,4 +16,7 @@ class Role
      * @var string[]
      */
     public array $childs;
+
+    #[Field(inputType: "mixed")]
+    public mixed $customFields = null;
 }

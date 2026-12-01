@@ -7,6 +7,7 @@ use Light\Framework\Auth\TokenManager;
 use Light\Framework\Auth\AudienceRegistry;
 use Light\Framework\Auth\DatabaseRbac;
 use Light\Framework\Extension\ExtensionInterface;
+use Light\Framework\Screen\CustomFieldScreens;
 use Light\Framework\Screen\EventLogScreens;
 use Light\Framework\Screen\PermissionScreens;
 use Light\Framework\Screen\RoleScreens;
@@ -64,6 +65,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     /** @var array<string, list<string>> */
     private array $configuredRolePermissions = [];
     private ?ScreenRegistry $screenRegistry = null;
+    private \Light\Framework\GraphQL\CustomFieldRegistry $customFieldRegistry;
     private bool $processingRequest = false;
 
     protected string $mode = "dev";
@@ -155,6 +157,10 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $this->factory->addNamespace("Light");
         $this->factory->setFinder(\Light\Framework\GraphQL\ControllerDiscovery::finder($this->container));
         $this->factory->addTypeMapperFactory(new \Light\Db\GraphQLite\Mappers\TypeMapperFactory);
+        $this->customFieldRegistry = new \Light\Framework\GraphQL\CustomFieldRegistry();
+        $this->customFieldRegistry->register('User', User::class, 'User', 'CreateUserInput', 'UpdateUserInput');
+        $this->factory->addTypeMapper(new \Light\Framework\GraphQL\CustomFieldTypeMapper($this->customFieldRegistry));
+        $this->factory->addParameterMiddleware(new \Light\Framework\GraphQL\CustomFieldParameterMiddleware($this->customFieldRegistry));
         $this->factory->addParameterMiddleware(new \Light\Framework\GraphQL\LoadModelParameterMiddleware());
         $this->factory->addFieldMiddleware(new \Light\Framework\GraphQL\LoadModelAuthorizationMiddleware(
             fn () => $this->auth_service,
@@ -608,10 +614,16 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         return $this->audienceRegistry ??= new AudienceRegistry();
     }
 
+    public function getCustomFieldRegistry(): \Light\Framework\GraphQL\CustomFieldRegistry
+    {
+        return $this->customFieldRegistry;
+    }
+
     public function getScreenRegistry(): ScreenRegistry
     {
         if ($this->screenRegistry === null) {
             $this->screenRegistry = new ScreenRegistry();
+            $this->screenRegistry->register(new CustomFieldScreens());
             $this->screenRegistry->register(new EventLogScreens());
             $this->screenRegistry->register(new PermissionScreens());
             $this->screenRegistry->register(new RoleScreens());

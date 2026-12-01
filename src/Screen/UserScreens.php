@@ -75,6 +75,7 @@ final class UserScreens implements ScreenProvider
                 'type' => 'form',
                 'layout' => 'two-column',
                 'fields' => array_keys($fields),
+                'customFields' => true,
                 'groups' => $groups,
             ]],
         ];
@@ -102,7 +103,7 @@ final class UserScreens implements ScreenProvider
                     ['id' => 'overview', 'label' => 'Overview', 'icon' => 'sym_o_person', 'blocks' => [
                         ['type' => 'columns', 'items' => [
                             ['md' => 7, 'blocks' => [
-                                ['type' => 'view', 'fields' => ['username', 'first_name', 'last_name', 'email', 'phone']],
+                                ['type' => 'view', 'fields' => ['username', 'first_name', 'last_name', 'email', 'phone'], 'customFields' => true],
                             ]],
                             ['md' => 5, 'blocks' => [
                                 ['type' => 'view', 'fields' => ['roles', 'status', 'join_date', 'twoFactorEnabled']],

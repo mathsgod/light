@@ -78,13 +78,10 @@ class App
 
 
     #[Field(outputType: "[String]")]
+    #[Logged]
     public function getCustomFieldModels()
     {
-        $v = Config::Value("custom_field_models");
-        if (!$v) return [];
-
-        //explode by comma
-        return explode(",", $v);
+        return CustomField::models();
     }
 
     #[Field]
@@ -224,13 +221,6 @@ class App
             if (!$menu["icon"]) {
                 $menu["icon"] = "sym_o_circle";
             }
-
-            if ($menu["to"] == "/CustomField") {
-                if (!Config::Value("custom_field_models")) {
-                    continue;
-                }
-            }
-
 
             if ($menu["children"]) {
                 $menu["children"] = $this->filterMenus($menu["children"], $rbac, $roles);

@@ -73,6 +73,10 @@ final class ScreenRegistry
         }
 
         unset($definition['permission']);
+        $customFields = $app->getCustomFieldRegistry();
+        if ($customFields->modelClass($model) !== null) {
+            $definition = $customFields->expandScreen($model, $definition);
+        }
         return ['schemaVersion' => 1, ...$definition];
     }
 }

@@ -8,12 +8,33 @@ use Light\Framework\App;
 use Light\Framework\Auth\Service;
 use Light\Framework\Database\Sql;
 use Light\Framework\Model\User;
+use Light\Framework\Screen\ScreenProvider;
+use Light\Framework\Tests\Fixtures\Customer;
+use Light\Framework\Tests\Fixtures\CustomerController;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 class ModelScreenTest extends TestCase
 {
+    private array $addedColumns = [];
+    private bool $customerTable = false;
+
+    protected function tearDown(): void
+    {
+        try {
+            foreach ($this->addedColumns as [$table, $column]) {
+                Sql::execute('ALTER TABLE ' . Sql::identifier($table) . ' DROP COLUMN ' . Sql::identifier($column));
+            }
+            if ($this->customerTable) {
+                Sql::execute('DROP TABLE Customer');
+            }
+            \Light\Db\Database::getDefault()->clearMetadata();
+        } finally {
+            parent::tearDown();
+        }
+    }
+
     public function testSystemValueScreensRequireTheMatchingPermission(): void
     {
         $user = User::Create(['username' => 'screen-test', 'join_date' => '2026-01-01']);
@@ -21,6 +42,43 @@ class ModelScreenTest extends TestCase
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'system_value.list']);
 
         $app = new App();
+        Sql::execute('CREATE TABLE Customer (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, first_name VARCHAR(100), last_name VARCHAR(100))');
+        $this->customerTable = true;
+        $app->getSchemaFactory()->addQueryProviderFactory(new class implements \TheCodingMachine\GraphQLite\QueryProviderFactoryInterface {
+            public function create(\TheCodingMachine\GraphQLite\FactoryContext $context): \TheCodingMachine\GraphQLite\QueryProviderInterface
+            {
+                $container = new \League\Container\Container();
+                $container->add(CustomerController::class);
+                return new \TheCodingMachine\GraphQLite\AggregateControllerQueryProvider(
+                    [CustomerController::class],
+                    $context->getFieldsBuilder(),
+                    $container,
+                );
+            }
+        });
+        $app->getCustomFieldRegistry()->register('Customer', Customer::class, 'Customer', 'CreateCustomerInput', 'UpdateCustomerInput');
+        $app->getScreenRegistry()->register(new class implements ScreenProvider {
+            public function model(): string
+            {
+                return 'Customer';
+            }
+
+            public function screen(string $mode): ?array
+            {
+                return [
+                    'permission' => 'customer.manage',
+                    'fields' => [
+                        'first_name' => ['label' => 'First name'],
+                        'last_name' => ['label' => 'Last name'],
+                    ],
+                    'blocks' => [[
+                        'type' => $mode === 'view' ? 'view' : 'form',
+                        'fields' => ['first_name', 'last_name'],
+                        'customFields' => true,
+                    ]],
+                ];
+            }
+        });
         $auth = $this->createStub(Service::class);
         $auth->method('isLogged')->willReturn(true);
         $auth->method('isAllowed')->willReturnCallback(fn (string $right) => $user->isGranted($app, $right));
@@ -39,6 +97,44 @@ class ModelScreenTest extends TestCase
             ]);
             return $app->execute($request)->toArray();
         };
+
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'custom_field.add']);
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'custom_field.list']);
+        $execute = static fn (string $query) => $app->execute(
+            (new ServerRequest())->withParsedBody(['query' => $query])
+        )->toArray(\GraphQL\Error\DebugFlag::INCLUDE_DEBUG_MESSAGE);
+        foreach (['User' => 'remark', 'Role' => 'description', 'Customer' => 'remark'] as $model => $name) {
+            $created = $execute('mutation { addCustomField(data: {model: "' . $model . '", name: "' . $name . '", label: "Extra information", type: "text", default_value: "Default text"}) }');
+            self::assertArrayNotHasKey('errors', $created, json_encode($created));
+            $this->addedColumns[] = [$model, $name];
+            self::assertContains($name, array_column(Sql::columns($model), 'name'));
+            $id = (int) $created['data']['addCustomField'];
+            self::assertSame(['data' => ['listCustomField' => ['data' => [['default_value' => 'Default text']]]]], $execute(
+                '{ listCustomField(filters: {custom_field_id: ' . $id . '}) { data(limit: 1) { default_value } } }'
+            ));
+        }
+        $duplicate = $execute('mutation { addCustomField(data: {model: "User", name: "username", label: "Existing", type: "text"}) }');
+        self::assertArrayHasKey('errors', $duplicate);
+        $reserved = $execute('mutation { addCustomField(data: {model: "User", name: "roles", label: "Existing", type: "text"}) }');
+        self::assertArrayHasKey('errors', $reserved);
+
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'customer.manage']);
+        Sql::insert('CustomField', ['model' => 'Customer', 'name' => 'missing_column', 'label' => 'Missing', 'type' => 'text']);
+        foreach (['add', 'edit', 'view'] as $mode) {
+            $result = $query($mode, 'Customer');
+            self::assertArrayNotHasKey('errors', $result, json_encode($result));
+            self::assertSame(['first_name', 'last_name', 'remark'], $result['data']['app']['modelScreen']['blocks'][0]['fields']);
+        }
+        $customer = $execute('mutation { addCustomer(data: {first_name: "Chris", last_name: "Chan", remark: "New"}) }');
+        self::assertArrayNotHasKey('errors', $customer, json_encode($customer));
+        $customerId = (int) $customer['data']['addCustomer'];
+        self::assertSame('New', Sql::rows('SELECT remark FROM Customer WHERE id = ?', [$customerId])[0]['remark']);
+        self::assertSame(['data' => ['updateCustomer' => true]], $execute(
+            'mutation { updateCustomer(id: ' . $customerId . ', data: {remark: "Updated"}) }'
+        ));
+        self::assertSame(['data' => ['customer' => ['first_name' => 'Chris', 'last_name' => 'Chan', 'remark' => 'Updated']]], $execute(
+            '{ customer(id: ' . $customerId . ') { first_name last_name remark } }'
+        ));
 
         $index = $query('index');
         self::assertArrayNotHasKey('errors', $index, json_encode($index));
@@ -101,10 +197,19 @@ class ModelScreenTest extends TestCase
         self::assertSame('user_id', $definition['idField']);
         self::assertSame('passwordPolicy', $definition['fields']['password']['validationSource']);
         self::assertSame(['Users'], $definition['fields']['roles']['default']);
+        self::assertSame('Extra information', $definition['fields']['remark']['label']);
+        $created = $execute('mutation { addUser(data: {username: "dynamic-fields", first_name: "Dynamic", email: "dynamic@example.test", password: "Test@1234", remark: "New"}) }');
+        self::assertArrayNotHasKey('errors', $created, json_encode($created));
+        $createdId = (int) $created['data']['addUser'];
+        self::assertSame('New', Sql::rows('SELECT remark FROM User WHERE user_id = ?', [$createdId])[0]['remark']);
         self::assertArrayNotHasKey('permission', $definition);
         self::assertArrayHasKey('errors', $query('edit', 'User'));
 
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.update']);
+        self::assertSame(['data' => ['updateUser' => true]], $execute(
+            'mutation { updateUser(id: ' . $user->user_id . ', data: {remark: "Updated"}) }'
+        ));
+        self::assertSame('Updated', Sql::rows('SELECT remark FROM User WHERE user_id = ?', [$user->user_id])[0]['remark']);
         $editUser = $query('edit', 'User');
         self::assertArrayNotHasKey('errors', $editUser, json_encode($editUser));
         $definition = $editUser['data']['app']['modelScreen'];
@@ -119,7 +224,10 @@ class ModelScreenTest extends TestCase
         $addRole = $query('add', 'Role');
         self::assertArrayNotHasKey('errors', $addRole, json_encode($addRole));
         $definition = $addRole['data']['app']['modelScreen'];
-        self::assertSame(['name', 'childs'], $definition['blocks'][0]['fields']);
+        self::assertSame(['name', 'childs', 'custom:description'], $definition['blocks'][0]['fields']);
+        $role = $execute('mutation { addRole(data: {name: "Regional", childs: ["Users"], customFields: {description: "Regional access"}}) }');
+        self::assertSame(['data' => ['addRole' => true]], $role);
+        self::assertSame('Regional access', Sql::rows('SELECT description FROM Role WHERE name = ?', ['Regional'])[0]['description']);
         self::assertSame('roles', $definition['fields']['childs']['optionsSource']);
         self::assertSame(['Users'], $definition['fields']['childs']['default']);
 
@@ -171,6 +279,7 @@ class ModelScreenTest extends TestCase
         $viewScreen = $userView['data']['app']['modelScreen'];
         self::assertSame(1, $viewScreen['schemaVersion']);
         $tabs = $viewScreen['blocks'][0]['items'];
+        self::assertContains('remark', $tabs[0]['blocks'][0]['items'][0]['blocks'][0]['fields']);
         self::assertSame(['overview', 'userlog', 'eventlog'], array_column($tabs, 'id'));
         self::assertSame([7, 5], array_column($tabs[0]['blocks'][0]['items'], 'md'));
         self::assertSame('user_log.list', $tabs[1]['permission']);
@@ -178,6 +287,8 @@ class ModelScreenTest extends TestCase
 
         self::assertArrayHasKey('errors', $query('index', 'User'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.list']);
+        $userValues = $execute('{ listUser(filters: {username: "screen-test"}) { data { remark } } }');
+        self::assertSame(['data' => ['listUser' => ['data' => [['remark' => 'Updated']]]]], $userValues);
         $userIndex = $query('index', 'User');
         self::assertArrayNotHasKey('errors', $userIndex, json_encode($userIndex));
         $definition = $userIndex['data']['app']['modelScreen'];

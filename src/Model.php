@@ -3,6 +3,7 @@
 namespace Light\Framework;
 
 use Light\Framework\Model\EventLog;
+use Light\Framework\Model\CustomField;
 use Light\Framework\Model\Notification;
 use Light\Framework\Model\User;
 use Psr\Container\ContainerInterface;
@@ -62,7 +63,9 @@ abstract class Model extends \Light\Db\Model
             if ($value === \TheCodingMachine\GraphQLite\Undefined::VALUE) continue;
             $values[$name] = $value;
         }
-        return parent::bind($values);
+        parent::bind($values);
+        CustomField::bindInput($this, $data);
+        return $this;
     }
 
     #[Field] public function createdTime(): ?string

@@ -109,3 +109,45 @@ For a table with named columns, define `fields` on the block to give the table i
 Each local definition replaces the shared definition for that column. Columns without a local definition use the outer `fields` map. Omit the outer map if all tables define their metadata locally and no other blocks need shared fields.
 
 Set `idField` on a table with named columns to use its own row key, such as `eventlog_id` for an Event Log table and `userlog_id` for a User Log table. Tables without a local `idField` use the outer value.
+
+## Custom fields backed by SQL columns
+
+The database connection needs permission to alter the selected table. Each CustomField definition corresponds to a column on that table. Screen and GraphQL omit definitions whose columns are missing.
+
+In **Custom Field**, add a definition for a table such as `User` or `Role`, choose a type, and enter a field name such as `remark`. The table selector comes from the current database. Saving a new definition creates a nullable SQL `TEXT` column and stores the input type, label, and other UI metadata in `CustomField`.
+
+User Add, Edit, and View use these definitions directly. For example, adding `remark` to `User` makes it available on the GraphQL `User` type, `CreateUserInput`, and `UpdateUserInput` on the next request.
+
+```graphql
+mutation {
+    updateUser(id: 42, data: { remark: "Follow up next week" })
+}
+```
+
+### Enable direct fields for another module
+
+Register the model during app startup or in the module's extension. The first argument is the SQL table and Screen model key. The next arguments are the model class, GraphQL output type, and input types that should accept these fields.
+
+```php
+$app->getCustomFieldRegistry()->register(
+    'Customer',
+    Customer::class,
+    'Customer',
+    'CreateCustomerInput',
+    'UpdateCustomerInput',
+);
+```
+
+The model extends `Light\Framework\Model`. Pass the GraphQL input object to the model's usual `Create($data)` or `bind($data)` call before saving. Set `'customFields' => true` on the relevant `form` and `view` blocks in the Screen provider.
+
+```php
+[
+    'type' => 'form',
+    'fields' => ['first_name', 'last_name'],
+    'customFields' => true,
+]
+```
+
+After registering the module, adding `remark` to `Customer` exposes the field directly in GraphQL and adds it to the marked Screen blocks.
+
+Role Add currently uses a `customFields` input object. Each value is stored in its own SQL column. Deleting a definition removes it from the screen and preserves the SQL column and its values.

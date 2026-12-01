@@ -2,6 +2,8 @@
 
 namespace Light\Framework\Screen;
 
+use Light\Framework\Model\CustomField;
+
 final class RoleScreens implements ScreenProvider
 {
     public function model(): string
@@ -15,6 +17,7 @@ final class RoleScreens implements ScreenProvider
             return null;
         }
 
+        $customFields = CustomField::screenFields($this->model());
         return [
             'schemaVersion' => 1,
             'permission' => 'role.add',
@@ -27,8 +30,9 @@ final class RoleScreens implements ScreenProvider
                     'optionsSource' => 'roles',
                     'default' => ['Users'],
                 ],
+                ...$customFields,
             ],
-            'blocks' => [['type' => 'form', 'fields' => ['name', 'childs']]],
+            'blocks' => [['type' => 'form', 'fields' => ['name', 'childs', ...array_keys($customFields)]]],
         ];
     }
 }

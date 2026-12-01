@@ -3,6 +3,7 @@
 namespace Light\Framework\Controller;
 
 use GraphQL\Error\Error;
+use Light\Framework\Model\CustomField;
 use Light\Rbac\Rbac;
 use Light\Framework\Model\Role;
 use TheCodingMachine\GraphQLite\Annotations\Autowire;
@@ -66,6 +67,7 @@ class RoleController
                 'name' => $data->name,
                 'child' => $child
             ]);
+            CustomField::bindValues('Role', $obj, $data->customFields);
             $obj->save();
         }
 
@@ -78,7 +80,8 @@ class RoleController
     public function updateRole(int $id,  \Light\Framework\Input\Role $data, #[InjectUser] \Light\Framework\Model\User $user): bool
     {
         if (!$obj = Role::Get($id)) return false;
-        $obj->bind($data);
+        $obj->bind(['name' => $data->name]);
+        CustomField::bindValues('Role', $obj, $data->customFields);
         $obj->save();
         return true;
     }
@@ -105,17 +108,19 @@ class RoleController
      */
     public function updateRoleChild(string $name, array $childs, #[InjectUser] \Light\Framework\Model\User $user): bool
     {
-        //remove all roles
+        $customFields = [];
         foreach (Role::Query(['name' => $name]) as $role) {
+            $customFields[$role->child] = CustomField::values('Role', $role);
             $role->delete();
         }
 
-        //add all roles
+        $defaultFields = reset($customFields) ?: null;
         foreach ($childs as $child) {
             $obj = Role::Create([
                 'name' => $name,
                 'child' => $child
             ]);
+            CustomField::bindValues('Role', $obj, $customFields[$child] ?? $defaultFields);
             $obj->save();
         }
 

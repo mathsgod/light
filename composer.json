@@ -34,7 +34,7 @@
         "mathsgod/mysql-schema-migrate": "^1.0",
         "symfony/console": "^7.4",
         "thecodingmachine/graphqlite": "^8.3",
-        "mathsgod/light-auth": "1.0.0",
+        "mathsgod/light-auth": "1.0.1",
         "endroid/qr-code": "^6.0.9",
         "ext-gd": "*"
     },

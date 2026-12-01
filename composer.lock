@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b18bd702b466d41544fbf026f911c64c",
+    "content-hash": "d335a6ff7d7288f59843221a673e3e1a",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -1897,16 +1897,16 @@
         },
         {
             "name": "mathsgod/light-auth",
-            "version": "v1.0.0",
+            "version": "v1.0.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/mathsgod/light-auth.git",
-                "reference": "5c6c4e9616d6239fc6fc7d2a25446c2ed5ba745d"
+                "reference": "73fa27b89589d80e59a4a6a39926a21c782eda17"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/mathsgod/light-auth/zipball/5c6c4e9616d6239fc6fc7d2a25446c2ed5ba745d",
-                "reference": "5c6c4e9616d6239fc6fc7d2a25446c2ed5ba745d",
+                "url": "https://api.github.com/repos/mathsgod/light-auth/zipball/73fa27b89589d80e59a4a6a39926a21c782eda17",
+                "reference": "73fa27b89589d80e59a4a6a39926a21c782eda17",
                 "shasum": ""
             },
             "require": {
@@ -1950,10 +1950,10 @@
             ],
             "description": "Framework-independent password, TOTP and WebAuthn authentication for PHP 8.3+",
             "support": {
-                "source": "https://github.com/mathsgod/light-auth/tree/v1.0.0",
+                "source": "https://github.com/mathsgod/light-auth/tree/v1.0.1",
                 "issues": "https://github.com/mathsgod/light-auth/issues"
             },
-            "time": "2026-11-18T05:09:37+00:00"
+            "time": "2026-12-01T09:37:48+00:00"
         },
         {
             "name": "mathsgod/light-collections",

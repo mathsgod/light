@@ -8,6 +8,7 @@ use Light\Framework\Auth\AudienceRegistry;
 use Light\Framework\Auth\DatabaseRbac;
 use Light\Framework\Extension\ExtensionInterface;
 use Light\Framework\Screen\EventLogScreens;
+use Light\Framework\Screen\PermissionScreens;
 use Light\Framework\Screen\RoleScreens;
 use Light\Framework\Screen\ScreenRegistry;
 use Light\Framework\Screen\SystemScreens;
@@ -612,6 +613,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         if ($this->screenRegistry === null) {
             $this->screenRegistry = new ScreenRegistry();
             $this->screenRegistry->register(new EventLogScreens());
+            $this->screenRegistry->register(new PermissionScreens());
             $this->screenRegistry->register(new RoleScreens());
             $this->screenRegistry->register(new SystemScreens());
             $this->screenRegistry->register(new SystemSettingsScreens());

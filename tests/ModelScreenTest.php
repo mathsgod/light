@@ -23,6 +23,7 @@ class ModelScreenTest extends TestCase
         $app = new App();
         $auth = $this->createStub(Service::class);
         $auth->method('isLogged')->willReturn(true);
+        $auth->method('isAllowed')->willReturnCallback(fn (string $right) => $user->isGranted($app, $right));
         $auth->method('getUser')->willReturn($user);
         $app->setAuthServiceFactory(fn () => $auth);
         $app->process(new ServerRequest(), new class implements RequestHandlerInterface {
@@ -43,6 +44,31 @@ class ModelScreenTest extends TestCase
         self::assertArrayNotHasKey('errors', $index, json_encode($index));
         $indexScreen = $index['data']['app']['modelScreen'];
         self::assertSame(1, $indexScreen['schemaVersion']);
+        Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'permission.list']);
+        Sql::insert('Permission', ['role' => 'Users', 'value' => 'screen.test']);
+        $permissionScreen = $query('index', 'Permission');
+        self::assertArrayNotHasKey('errors', $permissionScreen, json_encode($permissionScreen));
+        self::assertSame(['role', 'username', 'value'], $permissionScreen['data']['app']['modelScreen']['blocks'][0]['columns']);
+        self::assertTrue($permissionScreen['data']['app']['modelScreen']['blocks'][0]['fields']['username']['searchable']);
+
+        $grants = $app->execute((new ServerRequest())->withParsedBody([
+            'query' => '{ listPermission { data { role username value } } }',
+        ]))->toArray();
+        self::assertArrayNotHasKey('errors', $grants, json_encode($grants));
+        self::assertContains(['role' => null, 'username' => 'screen-test', 'value' => 'permission.list'], $grants['data']['listPermission']['data']);
+        self::assertContains(['role' => 'Users', 'username' => null, 'value' => 'screen.test'], $grants['data']['listPermission']['data']);
+
+        $filterGrants = static function (string $username) use ($app): array {
+            $result = $app->execute((new ServerRequest())->withParsedBody([
+                'query' => 'query ($filters: mixed!) { listPermission(filters: $filters) { data { username } } }',
+                'variables' => ['filters' => ['username' => ['contains' => $username]]],
+            ]))->toArray(\GraphQL\Error\DebugFlag::INCLUDE_DEBUG_MESSAGE);
+            self::assertArrayNotHasKey('errors', $result, json_encode($result));
+            return array_column($result['data']['listPermission']['data'], 'username');
+        };
+        self::assertSame(['screen-test'], array_values(array_unique($filterGrants('reen-te'))));
+        self::assertSame([], $filterGrants('missing-user'));
+
         self::assertSame([
             'type' => 'table',
             'model' => 'SystemValue',

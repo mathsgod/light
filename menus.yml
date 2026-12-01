@@ -170,5 +170,12 @@
 
     - label: Custom Field
       icon: sym_o_deployed_code
-      to: /CustomField
-      permission: custom_field.index
+      children:
+        - label: List
+          icon: sym_o_list
+          to: /CustomField
+          permission: custom_field.index
+        - label: Add
+          icon: sym_o_add
+          to: /CustomField/add
+          permission: custom_field.add

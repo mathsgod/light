@@ -13,7 +13,10 @@ use Light\Auth\WebAuthn\{WebAuthnEnrollment, WebAuthnService};
 use Light\Framework\App;
 use Light\Framework\Database\Sql;
 use Light\Framework\Model\{Config, User};
+use OTPHP\TOTP;
 use Ramsey\Uuid\Uuid;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Psr16Cache;
 
 /** Application adapter: API compatibility, browser binding, audit and persistence around light-auth. */
 final class Authentication
@@ -23,6 +26,13 @@ final class Authentication
     private ?string $binding = null;
 
     public function __construct(private App $app, private StateStore $state) {}
+
+    public static function defaultStateCache(): \Psr\SimpleCache\CacheInterface
+    {
+        // Application cache flushes must preserve pending challenges, replay protection and lockouts.
+        $namespace = 'light_auth_' . hash('sha256', getcwd() . ':' . ($_ENV['DATABASE_DATABASE'] ?? ''));
+        return new Psr16Cache(new FilesystemAdapter($namespace));
+    }
 
     public static function defaultStateStore(\Psr\SimpleCache\CacheInterface $cache): StateStore
     {
@@ -153,21 +163,115 @@ final class Authentication
     {
         if ($user->isTwoFactorEnabled()) throw new Error('Two-factor authentication is already enabled');
         if (!$this->canSetup($user)) throw new Error('Password verification is required to set up two-factor authentication');
-        $host = $this->app->getRpId();
-        // OTP URIs use a colon to separate issuer and account labels.
-        $label = str_ireplace(['%3a', ':'], '-', $user->username);
-        $issuer = str_ireplace(['%3a', ':'], '-', $host);
+        [$host, $label, $issuer] = $this->totpLabels($user);
         $setup = $this->enrollment()->begin((string) $user->user_id, $label, $issuer, $this->browserBinding());
         parse_str(parse_url($setup->provisioningUri, PHP_URL_QUERY), $parameters);
-        $image = (new PngWriter())->write(new QrCode($setup->provisioningUri))->getDataUri();
         $this->remember('totp_setup', (string) $user->user_id, ['token' => $setup->setupToken, 'secretHash' => hash('sha256', $parameters['secret'])]);
+        return $this->totpSetupDetails($host, $parameters['secret'], $setup->provisioningUri, $setup->setupToken);
+    }
+
+    /** @return array{string, string, string} */
+    private function totpLabels(User $user): array
+    {
+        $host = $this->app->getRpId();
+        // OTP URIs use a colon to separate issuer and account labels.
+        return [$host, str_ireplace(['%3a', ':'], '-', $user->username), str_ireplace(['%3a', ':'], '-', $host)];
+    }
+
+    /** @return array{secret: string, host: string, image: string, provisioningUri: string, setupToken: string} */
+    private function totpSetupDetails(string $host, string $secret, string $uri, string $token): array
+    {
         return [
-            'secret' => $parameters['secret'],
+            'secret' => $secret,
             'host' => $host,
-            'image' => $image,
-            'provisioningUri' => $setup->provisioningUri,
-            'setupToken' => $setup->setupToken,
+            'image' => (new PngWriter())->write(new QrCode($uri))->getDataUri(),
+            'provisioningUri' => $uri,
+            'setupToken' => $token,
         ];
+    }
+
+    /** @return array{secret: string, host: string, image: string, provisioningUri: string, setupToken: string} */
+    public function beginTotpReplacement(
+        User $user,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $code,
+    ): array {
+        $details = [];
+        $verified = $this->withUserLock((string) $user->user_id, function (User $current) use ($password, $code, &$details): bool {
+            if (!$current->isTwoFactorEnabled() || !$this->verifyCredentials($current, $password, $code)) {
+                return false;
+            }
+
+            [$host, $label, $issuer] = $this->totpLabels($current);
+            $otp = TOTP::generate()->withLabel($label)->withIssuer($issuer);
+            $token = bin2hex(random_bytes(32));
+            $details = $this->totpSetupDetails($host, $otp->getSecret(), $otp->getProvisioningUri(), $token);
+            $this->remember('totp_replacement', (string) $current->user_id, [
+                'tokenHash' => hash('sha256', $token),
+                'version' => $this->totpReplacementVersion($current),
+                'secret' => $otp->getSecret(),
+                'attempts' => 0,
+            ]);
+            return true;
+        });
+
+        if (!$verified) throw new Error('Password or two-factor authentication code is incorrect');
+        return $details;
+    }
+
+    public function confirmTotpReplacement(
+        User $user,
+        #[\SensitiveParameter] string $token,
+        #[\SensitiveParameter] string $code,
+    ): bool {
+        $id = (string) $user->user_id;
+        $key = $this->pointerKey('totp_replacement', $id);
+        $maxAttempts = $this->policy()->maxAttempts;
+        return $this->withUserLock($id, function (User $current) use ($key, $token, $code, $maxAttempts): bool {
+            $version = $this->totpReplacementVersion($current);
+            $secret = $this->state->update($key, self::TTL, static function (array &$state) use ($token, $code, $version, $maxAttempts): ?string {
+                if (($state['expires'] ?? 0) <= time() || !hash_equals($state['data']['version'], $version)) {
+                    $state = [];
+                    return null;
+                }
+
+                $pending = &$state['data'];
+                if (!hash_equals($pending['tokenHash'], hash('sha256', $token))) return null;
+                if (!preg_match('/^[0-9]{6}$/D', $code) || !TOTP::createFromSecret($pending['secret'])->verify($code, time(), 0)) {
+                    if (++$pending['attempts'] >= $maxAttempts) $state = [];
+                    return null;
+                }
+
+                $secret = $pending['secret'];
+                $state = [];
+                return $secret;
+            });
+
+            if ($secret === null) return false;
+            $current->secret = $secret;
+            $current->save();
+            return true;
+        });
+    }
+
+    public function disableTotp(
+        User $user,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $code,
+    ): bool {
+        return $this->withUserLock((string) $user->user_id, function (User $current) use ($password, $code): bool {
+            if (!$current->isTwoFactorEnabled()) throw new Error('Two-factor authentication is not enabled');
+            if (!$this->verifyCredentials($current, $password, $code)) return false;
+
+            $current->secret = "";
+            $current->save();
+            return true;
+        });
+    }
+
+    private function totpReplacementVersion(User $user): string
+    {
+        return hash('sha256', json_encode([$user->password, $user->secret], JSON_THROW_ON_ERROR));
     }
 
     public function confirmTotp(

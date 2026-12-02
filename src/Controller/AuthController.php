@@ -427,6 +427,33 @@ class AuthController
         return true;
     }
 
+    /** @return mixed */
+    #[Mutation]
+    #[Logged]
+    public function beginMy2FAReplacement(
+        #[InjectUser] User $user,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $code,
+        #[Autowire] App $app
+    ): mixed {
+        return $app->getAuthentication()->beginTotpReplacement($user, $password, $code);
+    }
+
+    #[Mutation]
+    #[Logged]
+    public function confirmMy2FAReplacement(
+        #[InjectUser] User $user,
+        #[\SensitiveParameter] string $setupToken,
+        #[\SensitiveParameter] string $code,
+        #[Autowire] App $app
+    ): bool {
+        if (!$app->getAuthentication()->confirmTotpReplacement($user, $setupToken, $code)) {
+            throw new Error('Two-factor verification failed. Try a fresh code or restart setup.');
+        }
+
+        return true;
+    }
+
     /**
      * Disables two-factor authentication for the authenticated user after
      * re-verifying both their password and current authenticator code.
@@ -440,12 +467,9 @@ class AuthController
         #[Autowire] App $app
     ): bool {
         if ($app->isTwoFactorAuthentication()) throw new Error("Two-factor authentication is required by the system");
-        if (!$user->isTwoFactorEnabled()) throw new Error("Two-factor authentication is not enabled");
-        if (!$app->getAuthentication()->verifyCredentials($user, $password, $code)) {
+        if (!$app->getAuthentication()->disableTotp($user, $password, $code)) {
             throw new Error("Password or two-factor authentication code is incorrect");
         }
-        $user->secret = "";
-        $user->save();
         return true;
     }
 

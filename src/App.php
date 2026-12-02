@@ -273,7 +273,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
     public function getAuthenticationStateStore(): \Light\Auth\Contract\StateStore
     {
-        return $this->authenticationStateStore ??= Auth\Authentication::defaultStateStore($this->getCache());
+        return $this->authenticationStateStore ??= Auth\Authentication::defaultStateStore(Auth\Authentication::defaultStateCache());
     }
 
     public function getAuthentication(?ServerRequestInterface $request = null): Auth\Authentication

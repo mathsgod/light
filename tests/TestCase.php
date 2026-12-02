@@ -10,9 +10,6 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // DB fixtures reuse user IDs. Clear persistent auth/replay/config state as well.
-        (new \Symfony\Component\Cache\Adapter\FilesystemAdapter('light'))->clear();
-
         // light-server scans <root>/pages via RecursiveDirectoryIterator
         // and throws if the directory is missing — ensure it exists.
         $pagesDir = getcwd() . "/pages";
@@ -24,6 +21,10 @@ abstract class TestCase extends BaseTestCase
         if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'light_test') {
             throw new \LogicException('Framework integration tests require the disposable light_test database.');
         }
+        // DB fixtures reuse user IDs. Clear persistent auth/replay/config state as well.
+        (new \Symfony\Component\Cache\Adapter\FilesystemAdapter('light'))->clear();
+        \Light\Framework\Auth\Authentication::defaultStateCache()->clear();
+
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         try {
             foreach ($pdo->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN) as $table) {

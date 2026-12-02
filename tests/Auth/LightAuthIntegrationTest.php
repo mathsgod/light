@@ -258,6 +258,7 @@ final class LightAuthIntegrationTest extends TestCase
         self::assertArrayHasKey('secret', $setup);
         self::assertStringStartsWith('otpauth://totp/', $setup['provisioningUri']);
         self::assertStringStartsWith('data:image/png;base64,iVBORw0KGgo', $setup['image']);
+        self::assertTrue($this->app->getCache()->clear());
         $request = $this->request->withMethod('POST')->withParsedBody([
             'query' => 'mutation($s:String!,$c:String!){ updateMy2FA(secret:$s,code:$c) }',
             'variables' => ['s' => $setup['secret'], 'c' => TOTP::createFromSecret($setup['secret'])->now()],
@@ -266,6 +267,42 @@ final class LightAuthIntegrationTest extends TestCase
         self::assertArrayNotHasKey('errors', $out, json_encode($out));
         self::assertTrue($out['data']['updateMy2FA']);
         self::assertSame($setup['secret'], User::Get($user->user_id)->secret);
+    }
+
+    public function testGraphqlCanReplaceRequiredTotpOnlyAfterVerifyingBothAuthenticators(): void
+    {
+        $this->config('two_factor_authentication', '1');
+        $user = $this->user();
+        $old = TOTP::generate();
+        $user->secret = $old->getSecret();
+        $user->save();
+        $this->process($user);
+
+        $execute = function (string $query, array $variables): array {
+            $request = $this->request->withMethod('POST')->withParsedBody(compact('query', 'variables'));
+            return $this->app->execute($request)->toArray();
+        };
+        $begin = 'mutation($p:String!,$c:String!){ beginMy2FAReplacement(password:$p,code:$c) }';
+        $confirm = 'mutation($t:String!,$c:String!){ confirmMy2FAReplacement(setupToken:$t,code:$c) }';
+
+        self::assertArrayHasKey('errors', $execute($begin, ['p' => 'incorrect', 'c' => $old->now()]));
+        $out = $execute($begin, ['p' => 'correct-password', 'c' => $old->now()]);
+        self::assertArrayNotHasKey('errors', $out, json_encode($out));
+        $setup = $out['data']['beginMy2FAReplacement'];
+        $new = TOTP::createFromSecret($setup['secret']);
+        self::assertNotSame($old->getSecret(), $new->getSecret());
+        self::assertSame($old->getSecret(), User::Get($user->user_id)->secret);
+
+        $this->process($user, bin2hex(random_bytes(32)));
+        self::assertArrayHasKey('errors', $execute($confirm, ['t' => $setup['setupToken'], 'c' => $new->now()]));
+        $this->process($user);
+        self::assertArrayHasKey('errors', $execute($confirm, ['t' => $setup['setupToken'], 'c' => 'invalid']));
+        self::assertSame($old->getSecret(), User::Get($user->user_id)->secret);
+
+        $out = $execute($confirm, ['t' => $setup['setupToken'], 'c' => $new->now()]);
+        self::assertTrue($out['data']['confirmMy2FAReplacement'] ?? false, json_encode($out));
+        self::assertSame($new->getSecret(), User::Get($user->user_id)->secret);
+        self::assertArrayHasKey('errors', $execute($confirm, ['t' => $setup['setupToken'], 'c' => $new->now()]));
     }
 
     public function testExistingNumericUserHandleCredentialsCanStillLogIn(): void

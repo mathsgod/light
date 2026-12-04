@@ -138,7 +138,7 @@ $app->getCustomFieldRegistry()->register(
 );
 ```
 
-The model extends `Light\Framework\Model`. Pass the GraphQL input object to the model's usual `Create($data)` or `bind($data)` call before saving. Set `'customFields' => true` on the relevant `form` and `view` blocks in the Screen provider.
+The model extends `Light\Framework\Model`. Pass the GraphQL input object to the model's usual `Create($data)` or `bind($data)` call before saving. Set `'customFields' => true` on the relevant `form` and `view` blocks in the Screen provider. Forms receive physical fields. Views also receive approved [Virtual CustomFields](VIRTUAL_CUSTOM_FIELDS.md). To include virtual fields in a model-backed table, add the same flag to a table block with a list of column names. The provider supplies labels, search controls, sort flags and read-only display metadata.
 
 ```php
 [

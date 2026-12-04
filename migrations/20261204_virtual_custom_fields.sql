@@ -1,0 +1,6 @@
+ALTER TABLE `CustomField`
+    ADD COLUMN `virtual` TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN `expression` TEXT NULL,
+    ADD COLUMN `output_type` VARCHAR(16) NOT NULL DEFAULT 'string',
+    ADD COLUMN `filterable` TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN `sortable` TINYINT(1) NOT NULL DEFAULT 0;

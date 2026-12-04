@@ -133,6 +133,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
             new \League\Container\ReflectionContainer()
         );
  */
+        $this->customFieldRegistry = new \Light\Framework\GraphQL\CustomFieldRegistry();
         Model::SetContainer($this->container);
         $defaultLifetime = 0;
         $debug = true;
@@ -158,7 +159,6 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $this->factory->addNamespace("Light");
         $this->factory->setFinder(\Light\Framework\GraphQL\ControllerDiscovery::finder($this->container));
         $this->factory->addTypeMapperFactory(new \Light\Db\GraphQLite\Mappers\TypeMapperFactory);
-        $this->customFieldRegistry = new \Light\Framework\GraphQL\CustomFieldRegistry();
         $this->customFieldRegistry->register('User', User::class, 'User', 'CreateUserInput', 'UpdateUserInput');
         $this->factory->addTypeMapper(new \Light\Framework\GraphQL\CustomFieldTypeMapper($this->customFieldRegistry));
         $this->factory->addParameterMiddleware(new \Light\Framework\GraphQL\CustomFieldParameterMiddleware($this->customFieldRegistry));
@@ -768,6 +768,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
     private function executeRequest(ServerRequestInterface $request): \GraphQL\Executor\ExecutionResult
     {
         $this->currentRequest = $request;
+        $this->customFieldRegistry->clear();
         $this->container->add(ServerRequestInterface::class, $request, true);
         $uploadCapture = new class($request) implements RequestHandlerInterface {
             public ServerRequestInterface $captured;

@@ -20,6 +20,11 @@ use TheCodingMachine\GraphQLite\Annotations\Type;
 #[MagicField(name: "validation", outputType: "String")]
 #[MagicField(name: "order", outputType: "Int")]
 #[MagicField(name: "help", outputType: "String")]
+#[MagicField(name: "virtual", outputType: "Boolean")]
+#[MagicField(name: "expression", outputType: "String")]
+#[MagicField(name: "output_type", outputType: "String")]
+#[MagicField(name: "filterable", outputType: "Boolean")]
+#[MagicField(name: "sortable", outputType: "Boolean")]
 class CustomField extends \Light\Framework\Model
 {
     #[Field(name: 'default_value')]
@@ -30,6 +35,70 @@ class CustomField extends \Light\Framework\Model
             $value = $value[0] ?? null;
         }
         return is_scalar($value) ? (string) $value : null;
+    }
+
+    public const OUTPUT_TYPES = ['string', 'integer', 'float', 'boolean', 'decimal'];
+
+    public static function validName(mixed $name): bool
+    {
+        return is_string($name) && preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $name) === 1
+            && !in_array($name, ['constructor', 'prototype'], true);
+    }
+
+    /** @return list<self> */
+    public static function virtualFields(string $model): array
+    {
+        $definitions = self::registry()?->definitions($model) ?? self::definitions($model);
+        return array_values(array_filter($definitions, static fn (self $field): bool => (bool) $field->virtual));
+    }
+
+    /** @return list<self> */
+    public static function definitions(string $model): array
+    {
+        return (new \Light\Db\Query(Database::getDefault(), self::class))
+            ->where(['model' => $model])->sort('order:asc,custom_field_id:asc')->toArray();
+    }
+
+    public function save(): int
+    {
+        if ($this->exists() && $this->isDirty('virtual')) {
+            throw new UserError('The kind of a custom field cannot be changed.');
+        }
+        if ($this->virtual && !$this->exists()) {
+            return $this->installDefinition(self::registry()?->modelClass((string) $this->model));
+        }
+        if ($this->virtual && ($this->isDirty('model') || $this->isDirty('name'))) {
+            throw new UserError('The model and name of a virtual field cannot be changed.');
+        }
+        return $this->persistDefinition();
+    }
+
+    private function persistDefinition(): int
+    {
+        $this->virtual = (bool) $this->virtual;
+        $this->output_type ??= 'string';
+        $this->filterable = (bool) $this->filterable;
+        $this->sortable = (bool) $this->sortable;
+        if ($this->virtual) {
+            $registry = self::registry() ?? throw new UserError('Virtual fields require a registered model.');
+            $registry->compile($this);
+        }
+        $result = parent::save();
+        self::registry()?->clear();
+        return $result;
+    }
+
+    public function delete(): int
+    {
+        $result = parent::delete();
+        self::registry()?->clear();
+        return $result;
+    }
+
+    private static function registry(): ?\Light\Framework\GraphQL\CustomFieldRegistry
+    {
+        $app = \Light\Framework\App::class;
+        return self::$container?->has($app) ? self::$container->get($app)->getCustomFieldRegistry() : null;
     }
 
     public const INPUTS = ['text' => 'text', 'textarea' => 'textarea', 'select' => 'select', 'date' => 'date', 'time' => 'time'];
@@ -121,13 +190,15 @@ class CustomField extends \Light\Framework\Model
     /** @return list<self> */
     public static function physicalFields(string $model): array
     {
-        $definitions = self::Query(['model' => $model])->sort('order:asc,custom_field_id:asc')->toArray();
-        if ($definitions === []) {
+        $registry = self::registry();
+        $definitions = $registry?->definitions($model) ?? self::definitions($model);
+        $physical = array_filter($definitions, static fn (self $field): bool =>
+            !$field->virtual && isset(self::INPUTS[$field->type]));
+        if ($physical === []) {
             return [];
         }
-        $columns = array_flip(array_column(Sql::columns($model), 'name'));
-        return array_values(array_filter($definitions, static fn (self $field): bool =>
-            isset($columns[$field->name], self::INPUTS[$field->type])));
+        $columns = array_flip($registry?->columns($model) ?? array_column(Sql::columns($model), 'name'));
+        return array_values(array_filter($physical, static fn (self $field): bool => isset($columns[$field->name])));
     }
 
     public static function physicalFieldNames(string $model): array
@@ -137,14 +208,17 @@ class CustomField extends \Light\Framework\Model
 
     public function addColumn(?string $modelClass = null): void
     {
+        $this->installDefinition($modelClass);
+    }
+
+    private function installDefinition(?string $modelClass): int
+    {
         $name = $this->name;
         $table = $this->model;
         if (!in_array($table, self::models(), true)) {
             throw new UserError('Choose an existing table.');
         }
-        if (!is_string($name) || !preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $name)
-            || in_array($name, ['constructor', 'prototype'], true)
-            || !isset(self::INPUTS[$this->type ?? ''])) {
+        if (!self::validName($name) || (!$this->virtual && !isset(self::INPUTS[$this->type ?? '']))) {
             throw new UserError('Use a lowercase field name starting with a letter and a supported field type.');
         }
 
@@ -172,12 +246,24 @@ class CustomField extends \Light\Framework\Model
                 throw new UserError('A field with this name already exists.');
             }
 
+            if ($this->virtual) {
+                $app = self::$container?->get(\Light\Framework\App::class)
+                    ?? throw new UserError('Virtual fields require a registered model.');
+                $schema = $app->getSchemaFactory()->createSchema();
+                foreach ($app->getCustomFieldRegistry()->types($table) as $type) {
+                    if ($schema->getType($type)->hasField($name)) {
+                        throw new UserError('A field with this name already exists.');
+                    }
+                }
+                return $this->persistDefinition();
+            }
+
             $column = Sql::identifier($name);
             $tableIdentifier = Sql::identifier($table);
             Sql::execute("ALTER TABLE {$tableIdentifier} ADD COLUMN {$column} TEXT NULL");
             $database->clearMetadata();
             try {
-                $this->save();
+                return $this->save();
             } catch (\Throwable $error) {
                 if (!self::Get(['model' => $table, 'name' => $name])) {
                     Sql::execute("ALTER TABLE {$tableIdentifier} DROP COLUMN {$column}");

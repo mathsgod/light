@@ -34,6 +34,16 @@ abstract class Model extends \Light\Db\Model
         return $n;
     }
 
+    /** @return \Light\Db\Query<static> */
+    public static function Query(\Light\Linq\Expressions\ValueExpression|array|\Closure $where = []): \Light\Db\Query
+    {
+        $query = parent::Query();
+        if (self::$container?->has(App::class)) {
+            $query = self::$container->get(App::class)->getCustomFieldRegistry()->project($query);
+        }
+        return $where === [] ? $query : $query->where($where);
+    }
+
     public function __fields(): array
     {
         return $this->database()->metadata(static::class)->properties;

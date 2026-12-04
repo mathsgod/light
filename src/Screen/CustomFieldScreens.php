@@ -17,6 +17,7 @@ final class CustomFieldScreens implements ScreenProvider
                 'name' => ['label' => 'Name', ...$searchable],
                 'model' => ['label' => 'Model', ...$searchable],
                 'type' => ['label' => 'Type', ...$searchable],
+                'virtual' => ['label' => 'Virtual field', 'display' => 'checkmark'],
                 'validation' => ['label' => 'Validation', ...$searchable],
             ];
 
@@ -43,9 +44,17 @@ final class CustomFieldScreens implements ScreenProvider
         }
 
         $fields = [
-            'name' => ['label' => 'Name', 'required' => true],
-            'model' => ['label' => 'Model', 'input' => 'select', 'optionsSource' => 'models', 'required' => true],
-            'type' => ['label' => 'Type', 'input' => 'select', 'required' => true, 'options' => [
+            'name' => ['label' => 'Name', 'required' => true, 'readonly' => $mode === 'edit'],
+            'model' => ['label' => 'Model', 'input' => 'select', 'optionsSource' => 'models', 'required' => true, 'readonly' => $mode === 'edit'],
+            'virtual' => ['label' => 'Virtual field', 'input' => 'checkbox', 'readonly' => $mode === 'edit'],
+            'expression' => ['label' => 'SQL expression', 'input' => 'textarea'],
+            'output_type' => ['label' => 'Output type', 'input' => 'select', 'options' => array_map(
+                static fn (string $type): array => ['label' => ucfirst($type), 'value' => $type],
+                \Light\Framework\Model\CustomField::OUTPUT_TYPES,
+            )],
+            'filterable' => ['label' => 'Allow filtering', 'input' => 'checkbox'],
+            'sortable' => ['label' => 'Allow sorting', 'input' => 'checkbox'],
+            'type' => ['label' => 'Type', 'input' => 'select', 'readonly' => $mode === 'edit', 'options' => [
                 ['label' => 'Text', 'value' => 'text'],
                 ['label' => 'Textarea', 'value' => 'textarea'],
                 ['label' => 'Select', 'value' => 'select'],

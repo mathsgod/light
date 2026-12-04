@@ -4,6 +4,8 @@ A lightweight PHP 8.3+ GraphQL backend framework for building admin/CMS applicat
 
 For upgrades from Light 1.x, follow the [Light 2.x migration guide](docs/migration-v2.md).
 
+See [Virtual CustomFields](docs/VIRTUAL_CUSTOM_FIELDS.md) for SQL-backed computed fields, migration steps and Admin Screen integration.
+
 The companion frontend module is [`nuxt-light`](https://github.com/hostlink/nuxt-light) — a Nuxt 4 module using Quasar UI.
 
 ---

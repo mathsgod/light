@@ -11,6 +11,21 @@ use TheCodingMachine\GraphQLite\Undefined;
 class CustomField
 {
     #[Field]
+    public bool|null|Undefined $virtual = Undefined::VALUE;
+
+    #[Field]
+    public string|null|Undefined $expression = Undefined::VALUE;
+
+    #[Field]
+    public string|null|Undefined $output_type = Undefined::VALUE;
+
+    #[Field]
+    public bool|null|Undefined $filterable = Undefined::VALUE;
+
+    #[Field]
+    public bool|null|Undefined $sortable = Undefined::VALUE;
+
+    #[Field]
     public string|null|Undefined $name = Undefined::VALUE;
 
     #[Field]

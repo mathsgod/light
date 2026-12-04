@@ -661,6 +661,38 @@
                 "length": 45
             },
             {
+                "name": "virtual",
+                "type": "tinyint",
+                "length": 1,
+                "nullable": false,
+                "default": "0"
+            },
+            {
+                "name": "expression",
+                "type": "text"
+            },
+            {
+                "name": "output_type",
+                "type": "varchar",
+                "length": 16,
+                "nullable": false,
+                "default": "string"
+            },
+            {
+                "name": "filterable",
+                "type": "tinyint",
+                "length": 1,
+                "nullable": false,
+                "default": "0"
+            },
+            {
+                "name": "sortable",
+                "type": "tinyint",
+                "length": 1,
+                "nullable": false,
+                "default": "0"
+            },
+            {
                 "name": "placeholder",
                 "type": "varchar",
                 "length": 100

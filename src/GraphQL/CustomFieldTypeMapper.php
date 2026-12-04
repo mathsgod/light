@@ -7,6 +7,7 @@ namespace Light\Framework\GraphQL;
 use GraphQL\Type\Definition\NamedType;
 use GraphQL\Type\Definition\OutputType;
 use GraphQL\Type\Definition\Type;
+use Light\Framework\Model;
 use Light\Framework\Model\CustomField;
 use TheCodingMachine\GraphQLite\Mappers\CannotMapTypeException;
 use TheCodingMachine\GraphQLite\Mappers\TypeMapperInterface;
@@ -72,12 +73,32 @@ final class CustomFieldTypeMapper implements TypeMapperInterface
     public function extendTypeForName(string $typeName, MutableInterface $type): void
     {
         $model = $this->registry->modelForOutput($typeName);
-        $type->addFields(static function () use ($model): array {
+        $type->addFields(function () use ($model): array {
             $fields = [];
             foreach (CustomField::physicalFieldNames($model) as $name) {
                 $fields[$name] = [
                     'type' => Type::string(),
                     'resolve' => static fn (object $record): ?string => $record->{$name} ?? null,
+                ];
+            }
+            foreach ($this->registry->virtualFields($model) as $name => [$definition]) {
+                $output = $definition->output_type;
+                $fields[$name] = [
+                    'type' => match ($output) {
+                        'integer' => Type::int(),
+                        'float' => Type::float(),
+                        'boolean' => Type::boolean(),
+                        default => Type::string(),
+                    },
+                    'resolve' => static function (Model $record) use ($name, $output): mixed {
+                        $value = $record->getVirtualValue($name);
+                        return $value === null ? null : match ($output) {
+                            'integer' => (int) $value,
+                            'float' => (float) $value,
+                            'boolean' => (bool) $value,
+                            default => (string) $value,
+                        };
+                    },
                 ];
             }
             return $fields;

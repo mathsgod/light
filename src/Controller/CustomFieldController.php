@@ -31,6 +31,28 @@ class CustomFieldController
         return CustomField::Query()->filters($filters)->sort($sort);
     }
 
+    /** @return string[] */
+    #[Query]
+    #[Logged]
+    public function customFieldExpressionColumns(string $model, #[InjectUser] \Light\Framework\Model\User $user, #[Autowire] App $app): array
+    {
+        if (!$user->can('custom_field.add') && !$user->can('custom_field.update')) {
+            throw new UserError('Access denied.');
+        }
+        return $app->getCustomFieldRegistry()->availableColumns($model);
+    }
+
+    #[Query]
+    #[Logged]
+    public function validateCustomFieldExpression(string $model, string $expression, string $output_type, #[InjectUser] \Light\Framework\Model\User $user, #[Autowire] App $app): bool
+    {
+        if (!$user->can('custom_field.add') && !$user->can('custom_field.update')) {
+            throw new UserError('Access denied.');
+        }
+        $app->getCustomFieldRegistry()->compile(CustomField::Create(compact('model', 'expression', 'output_type')));
+        return true;
+    }
+
     #[Mutation]
     #[Logged]
     #[Right("custom_field.add")]
@@ -44,7 +66,7 @@ class CustomFieldController
         $obj->bind($data);
         $registry = $app->getCustomFieldRegistry();
         $types = $registry->types((string) $obj->model);
-        if ($types !== [] && is_string($obj->name)) {
+        if (!$obj->virtual && $types !== [] && is_string($obj->name)) {
             $schema = $app->getSchemaFactory()->createSchema();
             foreach ($types as $type) {
                 if ($schema->getType($type)->hasField($obj->name)) {
@@ -65,10 +87,17 @@ class CustomFieldController
         #[UseInputType(inputType: "UpdateCustomFieldInput")] \Light\Framework\Input\CustomField $data,
     ): bool
     {
+        if ($data->virtual !== \TheCodingMachine\GraphQLite\Undefined::VALUE
+            && $data->virtual !== (bool) $obj->virtual) {
+            throw new UserError('The kind of a custom field cannot be changed.');
+        }
         foreach (['model', 'name', 'type'] as $key) {
             if ($data->{$key} !== \TheCodingMachine\GraphQLite\Undefined::VALUE && $data->{$key} !== $obj->{$key}) {
                 throw new UserError('The model, name and type of a custom field cannot be changed here.');
             }
+        }
+        if ($data->output_type === null) {
+            throw new UserError('Choose an output type.');
         }
         $obj->bind($data);
         $obj->save();

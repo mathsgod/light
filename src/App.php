@@ -127,6 +127,8 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $this->container->add(Controller\RevisionController::class);
         $this->container->add(Controller\DatabaseController::class);
         $this->container->add(Controller\CustomFieldController::class);
+        $this->container->add(Controller\ModelDefinitionController::class);
+        $this->container->add(Controller\DatabaseModelCreationController::class);
         $this->container->add(Controller\APIKeyController::class);
 
         /*        $this->container->delegate(
@@ -783,7 +785,10 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $variableValues = $body["variables"] ?? null;
 
 
-        $schema = $this->factory->createSchema();
+        $schema = \Light\Framework\GraphQL\DatabaseModelSchema::extend(
+            $this->factory->createSchema(),
+            fn () => $this->processingRequest ? $this->getAuthService() : $this->createAuthService($request),
+        );
         $validationRules = null;
         if (!$this->isDevMode()) {
             // Apply production validation to this execution without changing global rules.

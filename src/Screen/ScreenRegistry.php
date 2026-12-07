@@ -4,6 +4,7 @@ namespace Light\Framework\Screen;
 
 use GraphQL\Error\UserError;
 use Light\Framework\App;
+use Light\Framework\GraphQL\DatabaseModelSchema;
 use Light\Framework\Model\User;
 
 final class ScreenRegistry
@@ -42,7 +43,14 @@ final class ScreenRegistry
     public function resolveRoute(string $path, App $app, User $user): ?array
     {
         $route = $this->routes[rtrim($path, '/')] ?? null;
-        if ($route === null || !$user->isGranted($app, $route['permission'])) {
+        if ($route === null) {
+            return DatabaseModelSchema::screenRoute(
+                $path,
+                $app->getSchemaFactory()->createSchema(...),
+                fn (string $permission): bool => $user->isGranted($app, $permission),
+            );
+        }
+        if (!$user->isGranted($app, $route['permission'])) {
             return null;
         }
 

@@ -179,3 +179,8 @@
           icon: sym_o_add
           to: /CustomField/add
           permission: custom_field.add
+
+    - label: Model Definitions
+      icon: sym_o_database
+      to: /ModelDefinition
+      permission: model_definition.manage

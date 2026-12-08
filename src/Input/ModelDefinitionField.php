@@ -27,4 +27,10 @@ final class ModelDefinitionField
 
     #[Field]
     public ?string $form_config = null;
+
+    #[Field]
+    public ?bool $sortable = null;
+
+    #[Field]
+    public ?bool $filterable = null;
 }

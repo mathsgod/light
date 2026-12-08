@@ -129,6 +129,7 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $this->container->add(Controller\CustomFieldController::class);
         $this->container->add(Controller\ModelDefinitionController::class);
         $this->container->add(Controller\DatabaseModelCreationController::class);
+        $this->container->add(Controller\PageViewController::class);
         $this->container->add(Controller\APIKeyController::class);
 
         /*        $this->container->delegate(

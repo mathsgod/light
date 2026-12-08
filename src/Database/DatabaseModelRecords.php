@@ -15,7 +15,7 @@ final class DatabaseModelRecords
         if (!preg_match('/\A[A-Z][A-Za-z0-9]*\z/', $model)) {
             return null;
         }
-        $prefix = match ($operation) {'create' => 'create', 'read' => 'read', 'update' => 'update', 'delete' => 'delete'};
+        $prefix = match ($operation) {'create' => 'create', 'read' => 'read', 'update' => 'update', 'delete' => 'delete', 'list' => 'list'};
         try {
             $definition = Sql::rows(
                 "SELECT m.model_definition_id, m.table_name, m.primary_key_column, m.list_enabled, m.list_permission,
@@ -54,15 +54,25 @@ final class DatabaseModelRecords
         if ($definition === null) {
             return null;
         }
-        $select = implode(', ', array_map(Sql::identifier(...), array_keys($definition['fields'])));
+        [$select, $parameters] = ModelVirtualFields::projection(array_keys($definition['fields']), $definition['virtual']);
         [$table, $where] = self::target($definition, $id);
-        $row = Sql::rows("SELECT $select FROM $table WHERE $where", [$id])[0] ?? null;
+        $row = Sql::rows("SELECT $select FROM $table WHERE $where", [...$parameters, $id])[0] ?? null;
         return $row === null ? null : ['fields' => $definition['fields'], 'record' => $row];
+    }
+
+    public static function viewFields(string $model, Closure $isAllowed): array
+    {
+        return self::viewDefinition($model, $isAllowed)['fields'] ?? [];
     }
 
     private static function viewDefinition(string $model, Closure $isAllowed): ?array
     {
-        $definition = self::definition($model, 'read', $isAllowed);
+        return self::readableDefinition($model, 'read', $isAllowed);
+    }
+
+    private static function readableDefinition(string $model, string $operation, Closure $isAllowed): ?array
+    {
+        $definition = self::definition($model, $operation, $isAllowed);
         if ($definition === null) {
             return null;
         }
@@ -71,12 +81,15 @@ final class DatabaseModelRecords
              WHERE model_definition_id = ? AND readable = 1 ORDER BY model_field_definition_id',
             [$definition['model_definition_id']]
         );
+        $permissions = array_column($settings, 'read_permission', 'field_name');
+        $virtual = ModelVirtualFields::columns($definition['columns'], array_column($settings, 'form_config', 'field_name'),
+            static fn (string $name): bool => self::fieldAllowed($permissions[$name], $isAllowed));
         $fields = [];
         foreach ($settings as $setting) {
             $name = $setting['field_name'];
             $column = $definition['columns'][$name] ?? null;
-            if ($column === null || !preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/', $name)
-                || preg_match('/blob|binary/', $column['type']) || !self::fieldAllowed($setting['read_permission'], $isAllowed)) {
+            if (!isset($virtual[$name]) && ($column === null || !preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/', $name)
+                || preg_match('/blob|binary/', $column['type']) || !self::fieldAllowed($setting['read_permission'], $isAllowed))) {
                 continue;
             }
             $fields[$name] = ['label' => $setting['label'] ?: ($name === 'id' ? 'ID' : ucfirst(str_replace('_', ' ', $name)))];
@@ -85,7 +98,90 @@ final class DatabaseModelRecords
                 $fields[$name]['valueOptions'] = $options;
             }
         }
-        return $fields === [] ? null : $definition + ['fields' => $fields];
+        return $fields === [] ? null : $definition + ['fields' => $fields, 'virtual' => $virtual];
+    }
+
+    public static function hasRelation(string $model, string $field, string $parent): bool
+    {
+        $definition = self::readableDefinition($model, 'list', static fn (): bool => true);
+        return self::relationMatches($definition, $field, $parent);
+    }
+
+    private static function relationMatches(?array $definition, string $field, string $parent): bool
+    {
+        if (!isset($definition['fields'][$field])) {
+            return false;
+        }
+        $row = Sql::rows('SELECT form_config FROM ModelFieldDefinition WHERE model_definition_id = ? AND field_name = ?',
+            [$definition['model_definition_id'], $field])[0] ?? [];
+        $config = ModelFieldForm::decode($row['form_config'] ?? null);
+        return ($config['input'] ?? null) === 'relation' && ($config['relation']['model'] ?? null) === $parent;
+    }
+
+    public static function relatedFields(string $model, string $field, string $parent, Closure $isAllowed): ?array
+    {
+        $definition = self::readableDefinition($model, 'list', $isAllowed);
+        return self::relationMatches($definition, $field, $parent) ? $definition['fields'] : null;
+    }
+
+    public static function selectFields(array $fields, array $columns): array
+    {
+        if ($columns === []) {
+            return $fields;
+        }
+        $selected = [];
+        foreach ($columns as $column) {
+            if (isset($fields[$column])) {
+                $selected[$column] = $fields[$column];
+            }
+        }
+        return $selected;
+    }
+
+    public static function listFields(string $model, Closure $isAllowed): array
+    {
+        return self::readableDefinition($model, 'list', $isAllowed)['fields'] ?? [];
+    }
+
+    public static function listRows(string $model, int $limit, int $offset, Closure $isAllowed, array $columns = []): ?array
+    {
+        $definition = self::readableDefinition($model, 'list', $isAllowed);
+        return $definition === null ? null : self::collectionRows($model, $definition, $limit, $offset, $columns);
+    }
+
+    public static function relatedRows(string $model, string $field, string $parent, string $id, int $limit, int $offset, Closure $isAllowed, array $columns = []): ?array
+    {
+        $definition = self::readableDefinition($model, 'list', $isAllowed);
+        if (!self::relationMatches($definition, $field, $parent)) {
+            return null;
+        }
+        return self::collectionRows($model, $definition, $limit, $offset, $columns, $field, $id);
+    }
+
+    private static function collectionRows(string $model, array $definition, int $limit, int $offset, array $columns, ?string $field = null, ?string $id = null): ?array
+    {
+        if ($limit < 1 || $limit > 100 || $offset < 0) {
+            throw new UserError('Use a page size between 1 and 100 and a nonnegative offset.');
+        }
+        $definition['fields'] = self::selectFields($definition['fields'], $columns);
+        if ($definition['fields'] === []) {
+            return null;
+        }
+        $table = Sql::identifier($definition['table_name']);
+        $key = Sql::identifier($definition['primary_key_column']);
+        [$select, $parameters] = ModelVirtualFields::projection(array_keys($definition['fields']), $definition['virtual']);
+        $where = $field === null ? '' : ' WHERE ' . Sql::identifier($field) . ' = ?';
+        $args = $field === null ? [] : [$id];
+        $data = Sql::rows("SELECT $select FROM $table$where ORDER BY $key LIMIT $limit OFFSET $offset", [...$parameters, ...$args]);
+        $total = Sql::rows("SELECT COUNT(*) AS total FROM $table$where", $args)[0]['total'];
+        $rowKey = $definition['primary_key_column'];
+        if (!isset($definition['fields'][$rowKey])) {
+            $rowKey = '__light_row_key';
+            foreach ($data as $index => &$row) {
+                $row[$rowKey] = $offset + $index;
+            }
+        }
+        return ['data' => $data, 'meta' => ['total' => (int) $total, 'key' => $rowKey, 'name' => $model]];
     }
 
     public static function canDelete(string $model, Closure $isAllowed): bool
@@ -112,6 +208,9 @@ final class DatabaseModelRecords
             $type = self::inputType($column);
             $setting = $settings[$name] ?? null;
             $config = ModelFieldForm::decode($setting['form_config'] ?? null);
+            if (($config['input'] ?? null) === 'virtual') {
+                $setting = null;
+            }
             $required = $required || ($config['required'] ?? false);
             if ($updating && $name === $definition['primary_key_column']) {
                 continue;
@@ -124,6 +223,9 @@ final class DatabaseModelRecords
                 $writable = $options !== null;
             }
             if ($writable) {
+                if ($input === 'checkbox' && in_array($type, ['integer', 'boolean'], true)) {
+                    $type = 'boolean';
+                }
                 $fields[$name] = [
                     'name' => $name, 'label' => ucfirst(str_replace('_', ' ', $name)),
                     'type' => $type, 'required' => $required, 'nullable' => (bool) $column['nullable'],

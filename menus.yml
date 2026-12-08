@@ -184,3 +184,8 @@
       icon: sym_o_database
       to: /ModelDefinition
       permission: model_definition.manage
+
+    - label: Page View
+      icon: sym_o_web
+      to: /PageView
+      permission: page_definition.manage

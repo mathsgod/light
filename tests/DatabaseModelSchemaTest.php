@@ -65,8 +65,11 @@ final class DatabaseModelSchemaTest extends TestCase
             $manager = $this->createStub(Service::class);
             $manager->method('isLogged')->willReturn(true);
             $manager->method('getUser')->willReturn($user);
-            $manager->method('isAllowed')->willReturnCallback(static fn (string $right): bool =>
-                in_array($right, ['model_definition.manage', 'product.list'], true));
+            $categoryAllowed = false;
+            $manager->method('isAllowed')->willReturnCallback(static function (string $right) use (&$categoryAllowed): bool {
+                return in_array($right, ['model_definition.manage', 'product.list'], true)
+                    || ($right === 'category.list' && $categoryAllowed);
+            });
             $app->setAuthServiceFactory(static fn () => $manager);
             $app->process(new ServerRequest(), new class implements \Psr\Http\Server\RequestHandlerInterface {
                 public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
@@ -198,15 +201,28 @@ final class DatabaseModelSchemaTest extends TestCase
             $updateCategory = 'mutation { updateDatabaseModelRecord(model: "Product", id: "1", data: {category_id: "2"}) }';
             self::assertArrayNotHasKey('category_id', array_column($run($creation)['data']['modelCreationForm'], null, 'name'));
             self::assertArrayHasKey('errors', $run($updateCategory));
+            $categoryQuery = '{ products { data { category_id category { name } } } }';
+            self::assertSame('Access denied.', $run($categoryQuery)['errors'][0]['message']);
+            self::assertArrayNotHasKey('category', $run($screenQuery)['data']['app']['resolveScreenRoute']['screen']['fields']);
             Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'category.list']);
+            $categoryAllowed = true;
             $category = array_column($run($creation)['data']['modelCreationForm'], null, 'name')['category_id'];
             self::assertSame('select', $category['input']);
             self::assertSame([['value' => '1', 'label' => 'Drinks'], ['value' => '2', 'label' => 'Snacks']], $category['options']);
             self::assertSame(['data' => ['updateDatabaseModelRecord' => true]], $run($updateCategory));
             self::assertSame(2, Sql::rows('SELECT category_id FROM Product WHERE id = 1')[0]['category_id']);
+            self::assertSame([
+                ['category_id' => 2, 'category' => ['name' => 'Snacks']],
+                ['category_id' => null, 'category' => null],
+            ], $run($categoryQuery)['data']['products']['data']);
+            $screen = $run($screenQuery)['data']['app']['resolveScreenRoute']['screen'];
+            self::assertSame('name', $screen['fields']['category']['relationLabel']);
+            self::assertContains('category', $screen['blocks'][0]['columns']);
             self::assertArrayHasKey('errors', $run(str_replace('"2"', '"99"', $updateCategory)));
             Sql::execute("UPDATE ModelFieldDefinition SET read_permission = 'category.private' WHERE model_definition_id = 3 AND field_name = 'name'");
             self::assertArrayHasKey('errors', $run($updateCategory));
+            self::assertSame('Access denied.', $run($categoryQuery)['errors'][0]['message']);
+            self::assertArrayNotHasKey('category', $run($screenQuery)['data']['app']['resolveScreenRoute']['screen']['fields']);
             self::assertArrayNotHasKey('category_id', array_column($run($creation)['data']['modelCreationForm'], null, 'name'));
 
             $delete = 'mutation { deleteModelDefinition(id: 1) }';

@@ -42,7 +42,7 @@ final class ModelRelation
         );
     }
 
-    private static function target(string $model, string $label, string $storage, ?Closure $isAllowed = null): ?array
+    public static function target(string $model, string $label, string $storage, ?Closure $isAllowed = null): ?array
     {
         $target = Sql::rows(
             "SELECT m.model_definition_id, m.table_name, m.primary_key_column, m.list_permission

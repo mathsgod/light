@@ -26,7 +26,8 @@ final class ModelFieldForm
         $required = $config['required'] ?? false;
         $storage = DatabaseModelRecords::inputType($column);
         $inputs = match ($storage) {
-            'integer' => ['auto', 'number', 'select', 'relation'],
+            'integer' => ['auto', 'number', 'select', 'relation', 'checkbox'],
+            'boolean' => ['auto', 'checkbox'],
             'decimal' => ['auto', 'number'],
             'text' => ['auto', 'text', 'textarea', 'select', 'relation'],
             'textarea' => ['auto', 'text', 'textarea', 'select'],

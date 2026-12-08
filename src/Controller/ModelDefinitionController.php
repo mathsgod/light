@@ -9,6 +9,7 @@ use Light\Db\Database;
 use Light\Framework\App;
 use Light\Framework\Database\Sql;
 use Light\Framework\Database\ModelFieldForm;
+use Light\Framework\Database\ModelVirtualFields;
 use Light\Framework\GraphQL\DatabaseModelSchema;
 use Light\Framework\Input\ModelDefinitionField;
 use PDOException;
@@ -41,6 +42,8 @@ final class ModelDefinitionController
             $field['readable'] = (bool) $field['readable'];
             $field['writable'] = (bool) $field['writable'];
             $field['form_config'] = ModelFieldForm::decode($field['form_config']);
+            $field['sortable'] = ($field['form_config']['sortable'] ?? false) === true;
+            $field['filterable'] = ($field['form_config']['filterable'] ?? false) === true;
             $byModel[$field['model_definition_id']][] = $field;
         }
         foreach ($models as &$model) {
@@ -155,9 +158,42 @@ final class ModelDefinitionController
         $hasReadable = false;
         $formConfigs = [];
         $physicalColumns = array_column(Sql::columns($table), null, 'name');
+        $sourceColumns = [];
+        foreach ($fields as $field) {
+            if ($field->readable && isset($columnsByName[$field->field_name])
+                && !preg_match('/blob|binary/', $physicalColumns[$field->field_name]['type'])) {
+                $sourceColumns[] = $field->field_name;
+            }
+        }
+        $reservedNames = array_map('strtolower', array_keys($physicalColumns));
+        $configuredNames = [];
         foreach ($fields as $field) {
             $fieldName = $field->field_name;
-            if (!isset($columnsByName[$fieldName]) || isset($configured[$fieldName]) || strlen($field->read_permission ?? '') > 128) {
+            if (($field->sortable || $field->filterable) && !$field->readable) {
+                throw new UserError('Only readable fields can be sortable or filterable.');
+            }
+            if (isset($configuredNames[strtolower($fieldName)]) || strlen($field->read_permission ?? '') > 128) {
+                throw new UserError('Choose each supported field at most once and use a valid permission.');
+            }
+            $configuredNames[strtolower($fieldName)] = true;
+            try {
+                $config = ModelFieldForm::decode($field->form_config);
+            } catch (\JsonException | \TypeError) {
+                throw new UserError('Enter valid field settings.');
+            }
+            if (($config['input'] ?? null) === 'virtual') {
+                if ($field->writable || !preg_match('/\A[A-Za-z][A-Za-z0-9_]{0,63}\z/', $fieldName)
+                    || in_array(strtolower($fieldName), $reservedNames, true)) {
+                    throw new UserError('Use a unique field name for a read-only Virtual Field.');
+                }
+                ModelVirtualFields::compile($config, $sourceColumns);
+                $formConfigs[$fieldName] = json_encode(array_intersect_key($config, array_flip(['input', 'expression', 'output_type'])), JSON_THROW_ON_ERROR);
+                $field->writable = false;
+                $configured[$fieldName] = $field;
+                $hasReadable = $hasReadable || $field->readable;
+                continue;
+            }
+            if (!isset($columnsByName[$fieldName])) {
                 throw new UserError('Choose each supported field at most once and use a valid permission.');
             }
             if (($field->writable && !$columnsByName[$fieldName]['insertable']) || strlen($field->write_permission ?? '') > 128) {
@@ -208,9 +244,23 @@ final class ModelDefinitionController
                     Sql::execute('INSERT INTO ModelFieldDefinition (model_definition_id, field_name, readable, read_permission)
                                   VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE readable = ?, read_permission = ?',
                         [$id, $field->field_name, (int) $field->readable, $permission, (int) $field->readable, $permission]);
-                    if (isset($formConfigs[$field->field_name])) {
+                    if (isset($formConfigs[$field->field_name]) || $field->sortable !== null || $field->filterable !== null) {
+                        $existing = Sql::rows(
+                            'SELECT form_config FROM ModelFieldDefinition WHERE model_definition_id = ? AND field_name = ?',
+                            [$id, $field->field_name],
+                        )[0]['form_config'] ?? null;
+                        $previous = ModelFieldForm::decode($existing);
+                        $config = isset($formConfigs[$field->field_name])
+                            ? ModelFieldForm::decode($formConfigs[$field->field_name]) : $previous;
+                        foreach (['sortable', 'filterable'] as $setting) {
+                            if ($field->$setting ?? ($previous[$setting] ?? false)) {
+                                $config[$setting] = true;
+                            } else {
+                                unset($config[$setting]);
+                            }
+                        }
                         Sql::execute('UPDATE ModelFieldDefinition SET form_config = ? WHERE model_definition_id = ? AND field_name = ?',
-                            [$formConfigs[$field->field_name], $id, $field->field_name]);
+                            [$config === [] ? null : json_encode($config, JSON_THROW_ON_ERROR), $id, $field->field_name]);
                     }
                     if ($field->writable !== null) {
                         $writePermission = trim($field->write_permission ?? '');

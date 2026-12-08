@@ -917,5 +917,18 @@
         "engine": "InnoDB",
         "charset": "utf8mb4",
         "collate": "utf8mb4_0900_ai_ci"
+    },
+    {
+        "name": "PageView",
+        "columns": [
+            {"name": "page_view_id", "type": "int", "unsigned": true, "nullable": false, "auto_increment": true},
+            {"name": "title", "type": "varchar", "length": 160, "nullable": false},
+            {"name": "route_pattern", "type": "varchar", "length": 191, "nullable": false},
+            {"name": "permission", "type": "varchar", "length": 128, "nullable": false},
+            {"name": "status", "type": "varchar", "length": 16, "nullable": false},
+            {"name": "definition", "type": "json", "nullable": false}
+        ],
+        "primary_key": ["page_view_id"],
+        "unique_keys": [{"name": "page_view_route", "columns": ["route_pattern"]}]
     }
 ]

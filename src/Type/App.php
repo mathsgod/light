@@ -384,9 +384,21 @@ class App
     /**
      * @param ?mixed $filters
      * @return \Light\Framework\Model\MailLog[]
+     * @deprecated Use mailLogs instead.
      */
     #[Right("mail_log.list")]
-    public function listMailLog($filters = null,  ?string $sort = ''): \Light\Db\Query
+    public function listMailLog($filters = null, ?string $sort = ''): \Light\Db\Query
+    {
+        return $this->getMailLogs($filters, $sort);
+    }
+
+    /**
+     * @param ?mixed $filters
+     * @return \Light\Framework\Model\MailLog[]
+     */
+    #[Field]
+    #[Right("mail_log.list")]
+    public function getMailLogs($filters = null, ?string $sort = ''): \Light\Db\Query
     {
         return MailLog::Query()->filters($filters)->sort($sort);
     }
@@ -395,11 +407,22 @@ class App
     /**
      * @param ?mixed $filters
      * @return \Light\Framework\Model\EventLog[]
+     * @deprecated Use eventLogs instead.
      */
     #[Right("event_log.list")]
-    public function listEventLog($filters = null,  ?string $sort = ''): \Light\Db\Query
+    public function listEventLog($filters = null, ?string $sort = ''): \Light\Db\Query
     {
+        return $this->getEventLogs($filters, $sort);
+    }
 
+    /**
+     * @param ?mixed $filters
+     * @return \Light\Framework\Model\EventLog[]
+     */
+    #[Field]
+    #[Right("event_log.list")]
+    public function getEventLogs($filters = null, ?string $sort = ''): \Light\Db\Query
+    {
         $q = EventLog::Query();
 
         if (isset($filters["username"]["contains"])) {
@@ -416,8 +439,21 @@ class App
     /**
      * @return \Light\Framework\Model\Config[]
      * @param ?mixed $filters
+     * @deprecated Use configs instead.
      */
-    public function listConfig($filters = null,  ?string $sort = '',): \Light\Db\Query
+    public function listConfig($filters = null, ?string $sort = ''): \Light\Db\Query
+    {
+        return $this->getConfigs($filters, $sort);
+    }
+
+    /**
+     * @return \Light\Framework\Model\Config[]
+     * @param ?mixed $filters
+     */
+    #[Field]
+    #[Right('config.list')]
+    #[Logged]
+    public function getConfigs($filters = null, ?string $sort = ''): \Light\Db\Query
     {
         return Config::Query()->filters($filters)->sort($sort);
     }
@@ -428,20 +464,29 @@ class App
     /**
      * @return \Light\Framework\Model\User[]
      * @param ?mixed $filters
+     * @deprecated Use users instead.
      */
     #[Right("user.list")]
     public function listUser(#[InjectUser] \Light\Framework\Model\User $user, $filters = null, ?string $sort = ""): \Light\Db\Query
     {
+        return $this->getUsers($user, $filters, $sort);
+    }
 
-        //only administrators can list administrators
-        $q = User::Query()->filters($filters)->sort($sort);
+    /**
+     * @return \Light\Framework\Model\User[]
+     * @param ?mixed $filters
+     */
+    #[Field]
+    #[Logged]
+    #[Right("user.list")]
+    public function getUsers(#[InjectUser] User $user, $filters = null, ?string $sort = ""): \Light\Db\Query
+    {
+        $query = User::Query()->filters($filters)->sort($sort);
         if (!$user->is("Administrators")) {
-
-            //filter out administrators
-            $q = $q->whereRaw("user_id NOT IN (SELECT user_id FROM UserRole WHERE role = 'Administrators')");
+            $query = $query->whereRaw("user_id NOT IN (SELECT user_id FROM UserRole WHERE role = 'Administrators')");
         }
 
-        return $q;
+        return $query;
     }
 
     /**
@@ -490,9 +535,17 @@ class App
         return $rs;
     }
 
+    /** @deprecated Use fileSystems instead. */
     #[Field(outputType: "mixed")]
     #[Right("filesystem.list")]
     public function listFileSystem(): array
+    {
+        return $this->getFileSystems();
+    }
+
+    #[Field(outputType: "mixed")]
+    #[Right("filesystem.list")]
+    public function getFileSystems(): array
     {
         if (!$config = Config::Get(["name" => "fs"])) {
             return [];
@@ -505,9 +558,22 @@ class App
     /**
      * @return \Light\Framework\Model\SystemValue[]
      * @param ?mixed $filters
+     * @deprecated Use systemValues instead.
      */
     #[Right('system_value.list')]
-    public function listSystemValue($filters = null,  ?string $sort = ''): \Light\Db\Query
+    public function listSystemValue($filters = null, ?string $sort = ''): \Light\Db\Query
+    {
+        return $this->getSystemValues($filters, $sort);
+    }
+
+    /**
+     * @return \Light\Framework\Model\SystemValue[]
+     * @param ?mixed $filters
+     */
+    #[Field]
+    #[Logged]
+    #[Right('system_value.list')]
+    public function getSystemValues($filters = null, ?string $sort = ''): \Light\Db\Query
     {
         return SystemValue::Query()->filters($filters)->sort($sort);
     }
@@ -517,9 +583,22 @@ class App
     /**
      * @return \Light\Framework\Model\UserLog[]
      * @param ?mixed $filters
+     * @deprecated Use userLogs instead.
      */
     #[Right("user_log.list")]
-    public function listUserLog(#[InjectUser] User $user, $filters = null,  ?string $sort = ''): \Light\Db\Query
+    public function listUserLog(#[InjectUser] User $user, $filters = null, ?string $sort = ''): \Light\Db\Query
+    {
+        return $this->getUserLogs($user, $filters, $sort);
+    }
+
+    /**
+     * @return \Light\Framework\Model\UserLog[]
+     * @param ?mixed $filters
+     */
+    #[Field]
+    #[Logged]
+    #[Right("user_log.list")]
+    public function getUserLogs(#[InjectUser] User $user, $filters = null, ?string $sort = ''): \Light\Db\Query
     {
         return UserLog::visibleTo($user, $filters, $sort);
     }

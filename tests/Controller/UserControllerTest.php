@@ -363,9 +363,11 @@ class UserControllerTest extends TestCase
             $user->save();
             $ids[] = $user->user_id;
         }
-        $out = $this->gql('{ app { listUser(sort: "user_id:asc") { first: data(limit: 1) { user_id } second: data(limit: 1, offset: 1) { user_id } meta { total key } } } }');
+        $selection = '{ first: data(limit: 1) { user_id } second: data(limit: 1, offset: 1) { user_id } meta { total key } }';
+        $out = $this->gql('{ app { listUser(sort: "user_id:asc") ' . $selection . ' users(sort: "user_id:asc") ' . $selection . ' } }');
         $this->assertArrayNotHasKey('errors', $out, json_encode($out));
         $page = $out['data']['app']['listUser'];
+        $this->assertSame($page, $out['data']['app']['users']);
         $this->assertSame($ids[0], $page['first'][0]['user_id']);
         $this->assertSame($ids[1], $page['second'][0]['user_id']);
         $this->assertSame(3, $page['meta']['total']);

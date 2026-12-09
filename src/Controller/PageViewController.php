@@ -46,15 +46,6 @@ final class PageViewController
 
     #[Query(outputType: 'mixed')]
     #[Logged]
-    public function builtPageRows(string $path, int $tab, int $limit, int $offset, #[InjectUser] User $user, #[Autowire] App $app): ?array
-    {
-        $allowed = fn (string $right): bool => $user->isGranted($app, $right);
-        $result = PageView::resolve($path, $allowed);
-        return PageView::rows($result, $tab, $limit, $offset, $allowed);
-    }
-
-    #[Query(outputType: 'mixed')]
-    #[Logged]
     #[Right('page_definition.manage')]
     public function pageViewTableOptions(#[InjectUser] User $user, #[Autowire] App $app): array
     {
@@ -89,13 +80,10 @@ final class PageViewController
     #[Logged]
     #[Right('page_definition.manage')]
     public function previewPageView(string $title, string $routePattern, string $recordId, string $definition,
-        #[InjectUser] User $user, #[Autowire] App $app, ?int $tab = null, int $limit = 10, int $offset = 0): ?array
+        #[InjectUser] User $user, #[Autowire] App $app): ?array
     {
         $allowed = fn (string $right): bool => $user->isGranted($app, $right);
         $result = PageView::preview($title, $routePattern, $recordId, $definition, $allowed);
-        if ($result === null) {
-            return null;
-        }
-        return $tab === null ? $result['page'] : PageView::rows($result, $tab, $limit, $offset, $allowed);
+        return $result['page'] ?? null;
     }
 }

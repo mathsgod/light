@@ -162,12 +162,17 @@ final class DatabaseModelRecords
 
     public static function listFields(string $model, Closure $isAllowed): array
     {
-        return self::readableDefinition($model, 'list', $isAllowed)['fields'] ?? [];
+        return self::listDefinition($model, $isAllowed)['fields'] ?? [];
+    }
+
+    public static function listDefinition(string $model, Closure $isAllowed): ?array
+    {
+        return self::readableDefinition($model, 'list', $isAllowed);
     }
 
     public static function listRows(string $model, int $limit, int $offset, Closure $isAllowed, array $columns = []): ?array
     {
-        $definition = self::readableDefinition($model, 'list', $isAllowed);
+        $definition = self::listDefinition($model, $isAllowed);
         return $definition === null ? null : self::collectionRows($model, $definition, $limit, $offset, $columns);
     }
 

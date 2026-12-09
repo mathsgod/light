@@ -113,21 +113,6 @@ final class PageView
     }
 
 
-    public static function rows(array $result, int $tab, int $limit, int $offset, Closure $isAllowed): ?array
-    {
-        $source = $result['tabs'][$tab] ?? null;
-        if ($source === null) {
-            return null;
-        }
-        if ($source['type'] === 'table') {
-            return DatabaseModelRecords::listRows($source['model'], $limit, $offset, $isAllowed, $source['columns'] ?? []);
-        }
-        return DatabaseModelRecords::relatedRows(
-            $source['model'], $source['field'], $result['model'], $result['id'], $limit, $offset, $isAllowed,
-            $source['columns'] ?? [],
-        );
-    }
-
     public static function tableOptions(Closure $isAllowed): array
     {
         $options = [];
@@ -206,7 +191,8 @@ final class PageView
                     'redirect' => $component['redirect'] ?? '', 'validation' => $component['validation'] ?? []],
                 'light-record-details' => ['type' => 'recordDetails', 'title' => $component['title'] ?? '',
                     'fields' => $fields($component['fields'] ?? '')],
-                'light-table' => ['type' => 'table', 'model' => $component['model'] ?? '', 'columns' => $fields($component['columns'] ?? '')],
+                'light-table' => ['type' => 'table', 'model' => $component['model'] ?? '',
+                    'columns' => $fields($component['columns'] ?? ''), 'actions' => $fields($component['actions'] ?? '')],
                 'light-related-table' => ['type' => 'relatedTable', 'model' => $component['model'] ?? '', 'field' => $component['field'] ?? '',
                     'columns' => $fields($component['columns'] ?? ''), 'fixedFilters' => $component['fixedFilters'] ?? []],
                 'light-card' => ['type' => 'card', 'title' => $component['title'] ?? '', 'minimizable' => $component['minimizable'] ?? false,
@@ -461,14 +447,40 @@ final class PageView
             throw new UserError('Choose a published model with a readable list for each Table block.');
         }
         self::validateFields($block['columns'] ?? []);
+        if (array_diff($block['actions'], ['view', 'edit', 'delete']) !== []) {
+            throw new UserError('Choose valid Table actions.');
+        }
     }
 
-    private static function appendTable(array &$blocks, array &$sources, int $index, array $definition, array $fields): void
+    private static function appendTable(array &$blocks, array $definition, Closure $isAllowed): void
     {
-        $columns = DatabaseModelRecords::selectFields($fields, $definition['columns'] ?? []);
+        $name = $definition['model'];
+        $model = DatabaseModelRecords::listDefinition($name, $isAllowed);
+        $columns = DatabaseModelRecords::selectFields($model['fields'] ?? [], $definition['columns'] ?? []);
         if ($columns !== []) {
-            $sources[$index] = $definition;
-            $blocks[] = ['type' => $definition['type'], 'index' => $index, 'fields' => $columns];
+            $key = $model['primary_key_column'];
+            $actions = [];
+            if (isset($model['fields'][$key])) {
+                foreach (array_unique($definition['actions']) as $action) {
+                    $allowed = match ($action) {
+                        'view' => DatabaseModelRecords::canView($name, $isAllowed),
+                        'edit' => DatabaseModelRecords::form($name, $isAllowed, updating: true, loadOptions: false) !== null,
+                        'delete' => DatabaseModelRecords::canDelete($name, $isAllowed),
+                        default => false,
+                    };
+                    if ($allowed) {
+                        $actions[] = $action;
+                    }
+                }
+            }
+            $blocks[] = [
+                'type' => 'table', 'fields' => $columns, 'actions' => $actions,
+                'source' => [
+                    'model' => $name,
+                    'query' => DatabaseModelSchema::queryName($name),
+                    'key' => isset($columns[$key]) || $actions !== [] ? $key : null,
+                ],
+            ];
         }
     }
 
@@ -514,11 +526,11 @@ final class PageView
         }
     }
 
-    private static function appendCard(array &$blocks, array &$sources, int &$nextTableIndex, array $card, array $record, Closure $isAllowed, ?array $form, string $model, string $id): void
+    private static function appendCard(array &$blocks, array $card, array $record, Closure $isAllowed, ?array $form, string $model, string $id): void
     {
         $children = [];
         foreach ($card['blocks'] as $child) {
-            self::appendBlock($children, $sources, $nextTableIndex, $child, $record, $isAllowed, $form, $model, $id);
+            self::appendBlock($children, $child, $record, $isAllowed, $form, $model, $id);
         }
         if ($children !== [] || $card['blocks'] === []) {
             $blocks[] = [
@@ -544,7 +556,7 @@ final class PageView
         ];
     }
 
-    private static function appendBlock(array &$blocks, array &$sources, int &$nextTableIndex, array $block, array $record, Closure $isAllowed, ?array $form, string $model, string $id): void
+    private static function appendBlock(array &$blocks, array $block, array $record, Closure $isAllowed, ?array $form, string $model, string $id): void
     {
         switch ($block['type']) {
             case 'recordDetails':
@@ -554,17 +566,17 @@ final class PageView
                 self::appendForm($blocks, $block, $form, $model, $id);
                 break;
             case 'table':
-                self::appendTable($blocks, $sources, $nextTableIndex--, $block, DatabaseModelRecords::listFields($block['model'], $isAllowed));
+                self::appendTable($blocks, $block, $isAllowed);
                 break;
             case 'card':
-                self::appendCard($blocks, $sources, $nextTableIndex, $block, $record, $isAllowed, $form, $model, $id);
+                self::appendCard($blocks, $block, $record, $isAllowed, $form, $model, $id);
                 break;
             case 'row':
                 $columns = [];
                 foreach ($block['columns'] as $column) {
                     $children = [];
                     foreach ($column['blocks'] as $child) {
-                        self::appendBlock($children, $sources, $nextTableIndex, $child, $record, $isAllowed, $form, $model, $id);
+                        self::appendBlock($children, $child, $record, $isAllowed, $form, $model, $id);
                     }
                     $columns[] = ['md' => $column['md'], 'blocks' => $children];
                 }
@@ -576,12 +588,9 @@ final class PageView
     private static function render(string $title, array $definitions, string $model, string $id, array $record, Closure $isAllowed, ?array $form): array
     {
         $blocks = [];
-        $sources = [];
-        // Related tables use their tab index. Standalone tables use negative indexes.
-        $nextTableIndex = -1;
         foreach ($definitions as $block) {
             if ($block['type'] !== 'tabs') {
-                self::appendBlock($blocks, $sources, $nextTableIndex, $block, $record, $isAllowed, $form, $model, $id);
+                self::appendBlock($blocks, $block, $record, $isAllowed, $form, $model, $id);
                 continue;
             }
             $tabs = [];
@@ -589,7 +598,7 @@ final class PageView
                 $children = [];
                 foreach ($tab['blocks'] as $child) {
                     if ($child['type'] !== 'relatedTable') {
-                        self::appendBlock($children, $sources, $nextTableIndex, $child, $record, $isAllowed, $form, $model, $id);
+                        self::appendBlock($children, $child, $record, $isAllowed, $form, $model, $id);
                         continue;
                     }
                     if ($id === '') {
@@ -606,11 +615,8 @@ final class PageView
                         } catch (UserError) {
                             continue;
                         }
-                        if ($fixed === []) {
-                            $sources[$index] = $child;
-                        }
                         $children[] = [
-                            'type' => 'relatedTable', 'index' => $index, 'fields' => $columns,
+                            'type' => 'relatedTable', 'fields' => $columns,
                             'source' => [
                                 'model' => $child['model'],
                                 'query' => DatabaseModelSchema::queryName($child['model']),
@@ -627,6 +633,6 @@ final class PageView
                 $blocks[] = ['type' => 'tabs', 'routeQuery' => $block['routeQuery'], 'items' => $tabs];
             }
         }
-        return ['page' => ['title' => $title, 'blocks' => $blocks], 'tabs' => $sources, 'model' => $model, 'id' => $id];
+        return ['page' => ['title' => $title, 'blocks' => $blocks]];
     }
 }

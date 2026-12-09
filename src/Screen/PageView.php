@@ -204,7 +204,8 @@ final class PageView
             $blocks[] = match ($component['type'] ?? null) {
                 'light-form' => ['type' => 'form', 'mode' => $component['mode'] ?? '', 'fields' => $fields($component['fields'] ?? ''),
                     'redirect' => $component['redirect'] ?? '', 'validation' => $component['validation'] ?? []],
-                'light-record-details' => ['type' => 'recordDetails', 'fields' => $fields($component['fields'] ?? '')],
+                'light-record-details' => ['type' => 'recordDetails', 'title' => $component['title'] ?? '',
+                    'fields' => $fields($component['fields'] ?? '')],
                 'light-table' => ['type' => 'table', 'model' => $component['model'] ?? '', 'columns' => $fields($component['columns'] ?? '')],
                 'light-related-table' => ['type' => 'relatedTable', 'model' => $component['model'] ?? '', 'field' => $component['field'] ?? '',
                     'columns' => $fields($component['columns'] ?? ''), 'fixedFilters' => $component['fixedFilters'] ?? []],
@@ -254,7 +255,7 @@ final class PageView
                 continue;
             }
             if ($type === 'recordDetails') {
-                self::validateFields($block['fields'] ?? []);
+                self::validateDetails($block);
                 continue;
             }
             if ($type === 'table') {
@@ -305,7 +306,7 @@ final class PageView
                         continue;
                     }
                     if ($childType === 'recordDetails') {
-                        self::validateFields($child['fields'] ?? []);
+                        self::validateDetails($child);
                         continue;
                     }
                     if ($childType === 'table') {
@@ -423,7 +424,7 @@ final class PageView
         foreach ($children as $child) {
             match ($child['type'] ?? null) {
                 'form' => null,
-                'recordDetails' => self::validateFields($child['fields'] ?? []),
+                'recordDetails' => self::validateDetails($child),
                 'table' => self::validateTable($child),
                 'row' => self::validateRow($child),
                 default => throw new UserError('Use Record Details, Form, Table or Row blocks inside a Card.'),
@@ -444,7 +445,7 @@ final class PageView
             }
             foreach ($column['blocks'] as $child) {
                 match ($child['type'] ?? null) {
-                    'recordDetails' => self::validateFields($child['fields'] ?? []),
+                    'recordDetails' => self::validateDetails($child),
                     'form' => null,
                     'table' => self::validateTable($child),
                     'card' => self::validateCard($child),
@@ -493,11 +494,20 @@ final class PageView
         }
     }
 
+    private static function validateDetails(array $block): void
+    {
+        $title = $block['title'] ?? '';
+        if (!is_string($title) || mb_strlen($title) > 160) {
+            throw new UserError('Enter a Record Details card title of up to 160 characters.');
+        }
+        self::validateFields($block['fields'] ?? []);
+    }
+
     private static function appendDetails(array &$blocks, array $definition, array $record): void
     {
         $fields = DatabaseModelRecords::selectFields($record['fields'], $definition['fields'] ?? []);
         if ($fields !== []) {
-            $blocks[] = ['type' => 'recordDetails', 'details' => [
+            $blocks[] = ['type' => 'recordDetails', 'title' => trim($definition['title'] ?? ''), 'details' => [
                 'fields' => $fields,
                 'record' => array_intersect_key($record['record'], $fields),
             ]];

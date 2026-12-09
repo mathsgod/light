@@ -6,6 +6,7 @@ namespace Light\Framework\Screen;
 
 use Closure;
 use GraphQL\Error\UserError;
+use Light\Framework\GraphQL\DatabaseModelSchema;
 use Light\Framework\Database\DatabaseModelRecords;
 use Light\Framework\Database\Sql;
 use PDOException;
@@ -323,7 +324,7 @@ final class PageView
                     $hasTable = true;
                     if (!is_string($child['model'] ?? null) || !is_string($child['field'] ?? null)
                         || !DatabaseModelRecords::hasRelation($child['model'], $child['field'], $model)) {
-                        throw new UserError('Choose a readable relation to the page model for each Related Table.');
+                        throw new UserError('Choose a readable, filterable relation to the page model for each Related Table.');
                     }
                     self::validateFields($child['columns'] ?? []);
                 }
@@ -567,7 +568,18 @@ final class PageView
                         continue;
                     }
                     $fields = DatabaseModelRecords::relatedFields($child['model'], $child['field'], $model, $isAllowed);
-                    self::appendTable($children, $sources, $index, $child, $fields ?? []);
+                    $columns = DatabaseModelRecords::selectFields($fields ?? [], $child['columns'] ?? []);
+                    if ($columns !== []) {
+                        $sources[$index] = $child;
+                        $children[] = [
+                            'type' => 'relatedTable', 'index' => $index, 'fields' => $columns,
+                            'source' => [
+                                'model' => $child['model'],
+                                'query' => DatabaseModelSchema::queryName($child['model']),
+                                'filters' => [$child['field'] => ['eq' => $id]],
+                            ],
+                        ];
+                    }
                 }
                 if ($children !== []) {
                     $tabs[] = ['index' => $index, 'label' => $tab['label'], 'routeKey' => $tab['routeKey'], 'blocks' => $children];

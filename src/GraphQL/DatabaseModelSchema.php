@@ -168,7 +168,7 @@ final class DatabaseModelSchema
         ];
     }
 
-    private static function queryName(string $name): string
+    public static function queryName(string $name): string
     {
         return lcfirst($name) . 's';
     }

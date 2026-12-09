@@ -115,7 +115,8 @@ final class DatabaseModelRecords
         $row = Sql::rows('SELECT form_config FROM ModelFieldDefinition WHERE model_definition_id = ? AND field_name = ?',
             [$definition['model_definition_id'], $field])[0] ?? [];
         $config = ModelFieldForm::decode($row['form_config'] ?? null);
-        return ($config['input'] ?? null) === 'relation' && ($config['relation']['model'] ?? null) === $parent;
+        return ($config['input'] ?? null) === 'relation' && ($config['relation']['model'] ?? null) === $parent
+            && ($config['filterable'] ?? false) === true;
     }
 
     public static function relatedFields(string $model, string $field, string $parent, Closure $isAllowed): ?array

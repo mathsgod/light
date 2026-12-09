@@ -60,7 +60,7 @@ final class ModelCollectionFilters
         return [' WHERE ' . implode(' AND ', $conditions), $parameters];
     }
 
-    private static function type(array $column): string
+    public static function type(array $column): string
     {
         return $column['virtualType'] ?? match ($column['type']) {
             'tinyint' => $column['declaration'] === 'tinyint(1)' ? 'boolean' : 'integer',

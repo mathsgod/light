@@ -85,6 +85,7 @@ final class DatabaseModelRecords
         $virtual = ModelVirtualFields::columns($definition['columns'], array_column($settings, 'form_config', 'field_name'),
             static fn (string $name): bool => self::fieldAllowed($permissions[$name], $isAllowed));
         $fields = [];
+        $filterable = [];
         foreach ($settings as $setting) {
             $name = $setting['field_name'];
             $column = $definition['columns'][$name] ?? null;
@@ -93,12 +94,16 @@ final class DatabaseModelRecords
                 continue;
             }
             $fields[$name] = ['label' => $setting['label'] ?: ($name === 'id' ? 'ID' : ucfirst(str_replace('_', ' ', $name)))];
-            $options = ModelFieldForm::decode($setting['form_config'])['options'] ?? [];
+            $config = ModelFieldForm::decode($setting['form_config']);
+            if (($config['filterable'] ?? false) === true) {
+                $filterable[$name] = $virtual[$name] ?? $column;
+            }
+            $options = $config['options'] ?? [];
             if ($options !== []) {
                 $fields[$name]['valueOptions'] = $options;
             }
         }
-        return $fields === [] ? null : $definition + ['fields' => $fields, 'virtual' => $virtual];
+        return $fields === [] ? null : $definition + ['fields' => $fields, 'virtual' => $virtual, 'filterable' => $filterable];
     }
 
     public static function hasRelation(string $model, string $field, string $parent): bool
@@ -123,6 +128,22 @@ final class DatabaseModelRecords
     {
         $definition = self::readableDefinition($model, 'list', $isAllowed);
         return self::relationMatches($definition, $field, $parent) ? $definition['fields'] : null;
+    }
+
+    public static function filterOptions(string $model, Closure $allowed): array
+    {
+        $definition = self::readableDefinition($model, 'list', $allowed);
+        $options = [];
+        foreach ($definition['filterable'] ?? [] as $name => $column) {
+            $options[] = ['name' => $name, 'label' => $definition['fields'][$name]['label'], 'type' => ModelCollectionFilters::type($column)];
+        }
+        return $options;
+    }
+
+    public static function validateFilters(string $model, array $filters, Closure $allowed): void
+    {
+        $definition = self::readableDefinition($model, 'list', $allowed);
+        ModelCollectionFilters::compile($filters, $definition['filterable'] ?? [], static fn (): bool => true);
     }
 
     public static function selectFields(array $fields, array $columns): array

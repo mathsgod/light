@@ -160,7 +160,9 @@ final class PageView
             }
             $fields = DatabaseModelRecords::relatedFields($row['name'], $row['field_name'], $model, $isAllowed);
             if ($fields !== null) {
-                $options[] = ['model' => $row['name'], 'field' => $row['field_name'], 'fields' => $fields];
+                $options[] = ['model' => $row['name'], 'field' => $row['field_name'], 'fields' => $fields,
+                    'filterFields' => array_values(array_filter(DatabaseModelRecords::filterOptions($row['name'], $isAllowed),
+                        static fn (array $field): bool => $field['name'] !== $row['field_name']))];
             }
         }
         return $options;
@@ -205,7 +207,7 @@ final class PageView
                 'light-record-details' => ['type' => 'recordDetails', 'fields' => $fields($component['fields'] ?? '')],
                 'light-table' => ['type' => 'table', 'model' => $component['model'] ?? '', 'columns' => $fields($component['columns'] ?? '')],
                 'light-related-table' => ['type' => 'relatedTable', 'model' => $component['model'] ?? '', 'field' => $component['field'] ?? '',
-                    'columns' => $fields($component['columns'] ?? '')],
+                    'columns' => $fields($component['columns'] ?? ''), 'fixedFilters' => $component['fixedFilters'] ?? []],
                 'light-card' => ['type' => 'card', 'title' => $component['title'] ?? '', 'minimizable' => $component['minimizable'] ?? false,
                     'blocks' => self::projectBlocks($children, $depth + 1)],
                 'light-row' => ['type' => 'row', 'columns' => self::projectBlocks($children, $depth + 1)],
@@ -327,6 +329,8 @@ final class PageView
                         throw new UserError('Choose a readable, filterable relation to the page model for each Related Table.');
                     }
                     self::validateFields($child['columns'] ?? []);
+                    $filters = self::fixedFilters($child);
+                    DatabaseModelRecords::validateFilters($child['model'], $filters, static fn (): bool => true);
                 }
             }
         }
@@ -467,6 +471,20 @@ final class PageView
         }
     }
 
+    private static function fixedFilters(array $table): array
+    {
+        $filters = $table['fixedFilters'];
+        if (!is_array($filters) || count($filters) > 31 || array_key_exists($table['field'], $filters)) {
+            throw new UserError('Choose fixed filters on fields other than the relation field.');
+        }
+        foreach ($filters as $condition) {
+            if (!is_array($condition) || array_keys($condition) !== ['eq']) {
+                throw new UserError('Use Equals for fixed filters.');
+            }
+        }
+        return $filters;
+    }
+
     private static function validateFields(mixed $fields): void
     {
         if (!is_array($fields) || !array_is_list($fields) || array_filter($fields, static fn ($name): bool =>
@@ -570,13 +588,23 @@ final class PageView
                     $fields = DatabaseModelRecords::relatedFields($child['model'], $child['field'], $model, $isAllowed);
                     $columns = DatabaseModelRecords::selectFields($fields ?? [], $child['columns'] ?? []);
                     if ($columns !== []) {
-                        $sources[$index] = $child;
+                        try {
+                            $fixed = self::fixedFilters($child);
+                            if ($fixed !== []) {
+                                DatabaseModelRecords::validateFilters($child['model'], $fixed, $isAllowed);
+                            }
+                        } catch (UserError) {
+                            continue;
+                        }
+                        if ($fixed === []) {
+                            $sources[$index] = $child;
+                        }
                         $children[] = [
                             'type' => 'relatedTable', 'index' => $index, 'fields' => $columns,
                             'source' => [
                                 'model' => $child['model'],
                                 'query' => DatabaseModelSchema::queryName($child['model']),
-                                'filters' => [$child['field'] => ['eq' => $id]],
+                                'filters' => [$child['field'] => ['eq' => $id]] + $fixed,
                             ],
                         ];
                     }

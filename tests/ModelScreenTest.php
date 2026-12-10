@@ -122,7 +122,7 @@ class ModelScreenTest extends TestCase
         }
         self::assertTrue($history->restoreRevision($revision->getRevisionId(), ['first_name'], $app, $user));
         self::assertSame('Original', User::Get($user->user_id)->first_name);
-        foreach (['User' => 'remark', 'Role' => 'description', 'Customer' => 'remark'] as $model => $name) {
+        foreach (['Role' => 'description', 'Customer' => 'remark'] as $model => $name) {
             $created = $execute('mutation { addCustomField(data: {model: "' . $model . '", name: "' . $name . '", label: "Extra information", type: "text", default_value: "Default text"}) }');
             self::assertArrayNotHasKey('errors', $created, json_encode($created));
             $this->addedColumns[] = [$model, $name];
@@ -132,6 +132,20 @@ class ModelScreenTest extends TestCase
                 '{ listCustomField(filters: {custom_field_id: ' . $id . '}) { data(limit: 1) { default_value } } }'
             ));
         }
+        $models = $execute('{ app { customFieldModels } }');
+        self::assertNotContains('User', $models['data']['app']['customFieldModels']);
+        self::assertContains('Role', $models['data']['app']['customFieldModels']);
+        $retired = $execute('mutation { addCustomField(data: {model: "User", name: "remark", label: "Extra information", type: "text"}) }');
+        self::assertSame('Use Model Definition to add virtual fields to this model.', $retired['errors'][0]['message']);
+        Sql::execute('ALTER TABLE User ADD COLUMN remark TEXT NULL');
+        $this->addedColumns[] = ['User', 'remark'];
+        Sql::execute('UPDATE User SET remark = ? WHERE user_id = ?', ['Legacy data', $user->user_id]);
+        Sql::insert('CustomField', ['model' => 'User', 'name' => 'remark', 'label' => 'Extra information', 'type' => 'text']);
+        Sql::insert('CustomField', [
+            'model' => 'User', 'name' => 'legacy_formula', 'label' => 'Legacy formula',
+            'virtual' => 1, 'expression' => 'username', 'output_type' => 'string',
+        ]);
+        \Light\Db\Database::getDefault()->clearMetadata();
         $duplicate = $execute('mutation { addCustomField(data: {model: "User", name: "username", label: "Existing", type: "text"}) }');
         self::assertArrayHasKey('errors', $duplicate);
         $reserved = $execute('mutation { addCustomField(data: {model: "User", name: "roles", label: "Existing", type: "text"}) }');
@@ -216,19 +230,19 @@ class ModelScreenTest extends TestCase
         self::assertSame('user_id', $definition['idField']);
         self::assertSame('passwordPolicy', $definition['fields']['password']['validationSource']);
         self::assertSame(['Users'], $definition['fields']['roles']['default']);
-        self::assertSame('Extra information', $definition['fields']['remark']['label']);
+        self::assertArrayNotHasKey('remark', $definition['fields']);
         $created = $execute('mutation { addUser(data: {username: "dynamic-fields", first_name: "Dynamic", email: "dynamic@example.test", password: "Test@1234", remark: "New"}) }');
+        self::assertArrayHasKey('errors', $created);
+        $created = $execute('mutation { addUser(data: {username: "dynamic-fields", first_name: "Dynamic", email: "dynamic@example.test", password: "Test@1234"}) }');
         self::assertArrayNotHasKey('errors', $created, json_encode($created));
-        $createdId = (int) $created['data']['addUser'];
-        self::assertSame('New', Sql::rows('SELECT remark FROM User WHERE user_id = ?', [$createdId])[0]['remark']);
         self::assertArrayNotHasKey('permission', $definition);
         self::assertArrayHasKey('errors', $query('edit', 'User'));
 
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.update']);
-        self::assertSame(['data' => ['updateUser' => true]], $execute(
+        self::assertArrayHasKey('errors', $execute(
             'mutation { updateUser(id: ' . $user->user_id . ', data: {remark: "Updated"}) }'
         ));
-        self::assertSame('Updated', Sql::rows('SELECT remark FROM User WHERE user_id = ?', [$user->user_id])[0]['remark']);
+        self::assertSame('Legacy data', Sql::rows('SELECT remark FROM User WHERE user_id = ?', [$user->user_id])[0]['remark']);
         $editUser = $query('edit', 'User');
         self::assertArrayNotHasKey('errors', $editUser, json_encode($editUser));
         $definition = $editUser['data']['app']['modelScreen'];
@@ -298,7 +312,7 @@ class ModelScreenTest extends TestCase
         $viewScreen = $userView['data']['app']['modelScreen'];
         self::assertSame(1, $viewScreen['schemaVersion']);
         $tabs = $viewScreen['blocks'][0]['items'];
-        self::assertContains('remark', $tabs[0]['blocks'][0]['items'][0]['blocks'][0]['fields']);
+        self::assertNotContains('remark', $tabs[0]['blocks'][0]['items'][0]['blocks'][0]['fields']);
         self::assertSame(['overview', 'userlog', 'eventlog'], array_column($tabs, 'id'));
         self::assertSame([7, 5], array_column($tabs[0]['blocks'][0]['items'], 'md'));
         self::assertSame('user_log.list', $tabs[1]['permission']);
@@ -306,8 +320,9 @@ class ModelScreenTest extends TestCase
 
         self::assertArrayHasKey('errors', $query('index', 'User'));
         Sql::insert('Permission', ['user_id' => $user->user_id, 'value' => 'user.list']);
-        $userValues = $execute('{ listUser(filters: {username: "screen-test"}) { data { remark } } }');
-        self::assertSame(['data' => ['listUser' => ['data' => [['remark' => 'Updated']]]]], $userValues);
+        self::assertArrayHasKey('errors', $execute('{ app { users { data { remark } } } }'));
+        self::assertArrayHasKey('errors', $execute('{ app { users { data { legacy_formula } } } }'));
+        self::assertArrayHasKey('errors', $execute('{ listUser { data { remark } } }'));
         $userIndex = $query('index', 'User');
         self::assertArrayNotHasKey('errors', $userIndex, json_encode($userIndex));
         $definition = $userIndex['data']['app']['modelScreen'];

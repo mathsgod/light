@@ -215,6 +215,9 @@ class CustomField extends \Light\Framework\Model
     {
         $name = $this->name;
         $table = $this->model;
+        if (is_string($table) && self::registry()?->usesCustomFields($table) === false) {
+            throw new UserError('Use Model Definition to add virtual fields to this model.');
+        }
         if (!in_array($table, self::models(), true)) {
             throw new UserError('Choose an existing table.');
         }
@@ -235,12 +238,7 @@ class CustomField extends \Light\Framework\Model
             }
         }
 
-        $lock = 'light:custom-fields:' . substr(hash('sha256', $database->connection()->query('SELECT DATABASE()')->fetchColumn() . ':' . $table), 0, 32);
-        if ((int) (Sql::rows('SELECT GET_LOCK(?, 10) AS acquired', [$lock])[0]['acquired'] ?? 0) !== 1) {
-            throw new UserError('Could not lock the table for a schema change.');
-        }
-
-        try {
+        return Sql::withTableSchemaLock($table, function () use ($database, $table, $name): int {
             $columns = array_map('strtolower', array_column(Sql::columns($table), 'name'));
             if (in_array($name, $columns, true) || self::Get(['model' => $table, 'name' => $name])) {
                 throw new UserError('A field with this name already exists.');
@@ -249,7 +247,7 @@ class CustomField extends \Light\Framework\Model
             if ($this->virtual) {
                 $app = self::$container?->get(\Light\Framework\App::class)
                     ?? throw new UserError('Virtual fields require a registered model.');
-                $schema = $app->getSchemaFactory()->createSchema();
+                $schema = $app->createSchema();
                 foreach ($app->getCustomFieldRegistry()->types($table) as $type) {
                     if ($schema->getType($type)->hasField($name)) {
                         throw new UserError('A field with this name already exists.');
@@ -271,9 +269,7 @@ class CustomField extends \Light\Framework\Model
                 }
                 throw $error;
             }
-        } finally {
-            Sql::rows('SELECT RELEASE_LOCK(?)', [$lock]);
-        }
+        });
     }
 
     public function getFormKitSchema()

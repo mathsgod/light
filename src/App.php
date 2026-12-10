@@ -162,8 +162,11 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         $this->factory->addNamespace("Light");
         $this->factory->setFinder(\Light\Framework\GraphQL\ControllerDiscovery::finder($this->container));
         $this->factory->addTypeMapperFactory(new \Light\Db\GraphQLite\Mappers\TypeMapperFactory);
-        $this->customFieldRegistry->register('User', User::class, 'User', 'CreateUserInput', 'UpdateUserInput');
-        $this->factory->addTypeMapper(new \Light\Framework\GraphQL\CustomFieldTypeMapper($this->customFieldRegistry));
+        $this->customFieldRegistry->registerModelDefinition('User', User::class, 'User');
+        if (method_exists(\Light\Db\Query::class, 'withVirtualField') && class_exists(\Light\Db\ScalarSqlExpression::class)) {
+            $this->customFieldRegistry->allowExpressionColumns('User', 'username', 'first_name', 'last_name');
+        }
+        $this->factory->addTypeMapper(new \Light\Framework\GraphQL\CustomFieldTypeMapper($this->customFieldRegistry, $this));
         $this->factory->addParameterMiddleware(new \Light\Framework\GraphQL\CustomFieldParameterMiddleware($this->customFieldRegistry));
         $this->factory->addParameterMiddleware(new \Light\Framework\GraphQL\LoadModelParameterMiddleware());
         $this->factory->addFieldMiddleware(new \Light\Framework\GraphQL\LoadModelAuthorizationMiddleware(
@@ -668,6 +671,12 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
         }
     }
 
+    public function createSchema(): \GraphQL\Type\Schema
+    {
+        // GraphQLite adds factory-created type mappers to the factory during schema creation.
+        return (clone $this->factory)->createSchema();
+    }
+
     public function getSchemaFactory(): SchemaFactory
     {
         return $this->factory;
@@ -694,6 +703,15 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
             throw new \UnexpectedValueException('Authentication factory must return Light\\Framework\\Auth\\Service');
         }
         return $service;
+    }
+
+    public function isAllowedForCurrentRequest(string $permission): bool
+    {
+        if ($this->currentRequest === null) {
+            return false;
+        }
+        $auth = $this->processingRequest ? $this->getAuthService() : $this->createAuthService($this->currentRequest);
+        return $auth->isAllowed($permission);
     }
 
     public function getAuthService(): Auth\Service
@@ -787,9 +805,10 @@ class App implements MiddlewareInterface, \League\Event\EventDispatcherAware, Re
 
 
         $schema = \Light\Framework\GraphQL\DatabaseModelSchema::extend(
-            $this->factory->createSchema(),
+            $this->createSchema(),
             fn () => $this->processingRequest ? $this->getAuthService() : $this->createAuthService($request),
         );
+        $this->customFieldRegistry->initializeModelDefinitionFields($schema);
         $validationRules = null;
         if (!$this->isDevMode()) {
             // Apply production validation to this execution without changing global rules.

@@ -39,7 +39,8 @@ class CustomFieldController
         if (!$user->can('custom_field.add') && !$user->can('custom_field.update')) {
             throw new UserError('Access denied.');
         }
-        return $app->getCustomFieldRegistry()->availableColumns($model);
+        $registry = $app->getCustomFieldRegistry();
+        return $registry->usesCustomFields($model) ? $registry->availableColumns($model) : [];
     }
 
     #[Query]
@@ -67,7 +68,7 @@ class CustomFieldController
         $registry = $app->getCustomFieldRegistry();
         $types = $registry->types((string) $obj->model);
         if (!$obj->virtual && $types !== [] && is_string($obj->name)) {
-            $schema = $app->getSchemaFactory()->createSchema();
+            $schema = $app->createSchema();
             foreach ($types as $type) {
                 if ($schema->getType($type)->hasField($obj->name)) {
                     throw new UserError('A field with this name already exists.');

@@ -210,6 +210,12 @@ final class VirtualCustomFieldTest extends TestCase
         self::assertSame(3, $base->count());
         self::assertSame(2, $page->count());
         self::assertSame(4, $page->first()->id);
+        $mixed = $base->limit(1)->offset(1)
+            ->where(['_or' => [['id' => 2], ['final_price' => ['gte' => '150']]]])
+            ->sort('in_stock:desc,id:desc');
+        self::assertSame(3, $mixed->count());
+        self::assertSame([1], array_map(static fn (VirtualProduct $row) => $row->id, $mixed->toArray()));
+        self::assertSame(1, $mixed->first()->id);
         self::assertSame(3, $base->select('name')->count());
         self::assertSame(0, $base->filters(['final_price' => ['gte' => '9007199254740993.12340001']])->count());
         $cursor = iterator_to_array($base->sort('id:asc')->limit(2)->asReadOnly()->cursor());

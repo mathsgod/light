@@ -66,8 +66,9 @@ final class DatabaseModelSchemaTest extends TestCase
             $manager->method('isLogged')->willReturn(true);
             $manager->method('getUser')->willReturn($user);
             $categoryAllowed = false;
-            $manager->method('isAllowed')->willReturnCallback(static function (string $right) use (&$categoryAllowed): bool {
-                return in_array($right, ['model_definition.manage', 'product.list'], true)
+            $manageAllowed = false;
+            $manager->method('isAllowed')->willReturnCallback(static function (string $right) use (&$categoryAllowed, &$manageAllowed): bool {
+                return $right === 'product.list' || ($right === 'model_definition.manage' && $manageAllowed)
                     || ($right === 'category.list' && $categoryAllowed);
             });
             $app->setAuthServiceFactory(static fn () => $manager);
@@ -77,6 +78,12 @@ final class DatabaseModelSchemaTest extends TestCase
                     return new \Laminas\Diactoros\Response\EmptyResponse();
                 }
             });
+            self::assertArrayHasKey('errors', $run(
+                'mutation { addModelDefinitionColumn(id: 1, name: "unauthorized", type: "text") }'
+            ));
+            self::assertNotContains('unauthorized', array_column(Sql::columns('Product'), 'name'));
+
+            $manageAllowed = true;
             $list = $run('{ modelDefinitions modelDefinitionTables modelDefinitionColumns(table: "Product") }');
             self::assertArrayNotHasKey('errors', $list, json_encode($list));
             self::assertContains('Product', $list['data']['modelDefinitionTables']);
@@ -225,6 +232,8 @@ final class DatabaseModelSchemaTest extends TestCase
             self::assertArrayNotHasKey('category', $run($screenQuery)['data']['app']['resolveScreenRoute']['screen']['fields']);
             self::assertArrayNotHasKey('category_id', array_column($run($creation)['data']['modelCreationForm'], null, 'name'));
 
+            $this->assertAddingPhysicalColumns($run);
+
             $delete = 'mutation { deleteModelDefinition(id: 1) }';
             self::assertSame(['data' => ['deleteModelDefinition' => true]], $run($delete));
             self::assertSame(['data' => ['deleteModelDefinition' => false]], $run($delete));
@@ -232,8 +241,100 @@ final class DatabaseModelSchemaTest extends TestCase
             self::assertSame('ProductArchive', Sql::rows('SELECT name FROM ModelDefinition WHERE model_definition_id = 2')[0]['name']);
             self::assertCount(2, Sql::rows('SELECT id FROM Product'));
             self::assertArrayHasKey('errors', $run('{ products { data { name } } }'));
+            if (method_exists(\Light\Db\Query::class, 'withVirtualField')) {
+                $this->assertExistingModelVirtualFields($app, $user, $run);
+            }
         } finally {
             Sql::execute('DROP TABLE IF EXISTS ModelFieldDefinition, ModelDefinition, Product, Category');
         }
+    }
+    private function assertAddingPhysicalColumns(callable $run): void
+    {
+        $add = 'mutation { addModelDefinitionColumn(id: 1, name: "notes", type: "varchar") }';
+        Sql::execute("CREATE TRIGGER reject_product_notes BEFORE INSERT ON ModelFieldDefinition FOR EACH ROW
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Test field settings write failure'");
+        try {
+            self::assertArrayHasKey('errors', $run($add));
+            $column = array_column(Sql::columns('Product'), null, 'name')['notes'];
+            self::assertSame('varchar(255)', $column['declaration']);
+            self::assertSame(1, (int) $column['nullable']);
+            self::assertSame([], Sql::rows("SELECT field_name FROM ModelFieldDefinition WHERE field_name = 'notes'"));
+        } finally {
+            Sql::execute('DROP TRIGGER reject_product_notes');
+        }
+
+        self::assertSame(['data' => ['addModelDefinitionColumn' => true]], $run($add));
+        self::assertArrayHasKey('errors', $run(str_replace('"varchar"', '"text"', $add)));
+        self::assertArrayHasKey('errors', $run(str_replace('"notes"', '"id"', $add)));
+        self::assertArrayHasKey('errors', $run(str_replace('"varchar"', '"varchar(999)"', $add)));
+        self::assertSame(['readable' => 0, 'writable' => 0], Sql::rows(
+            "SELECT readable, writable FROM ModelFieldDefinition WHERE model_definition_id = 1 AND field_name = 'notes'"
+        )[0]);
+
+        $configure = $run('mutation {
+            saveModelDefinition(id: 1, name: "Product", table: "Product", status: "published",
+                listEnabled: true, listPermission: "product.list",
+                fields: [{field_name: "notes", readable: true, writable: true}])
+        }');
+        self::assertSame(['data' => ['saveModelDefinition' => 1]], $configure);
+        self::assertSame(['data' => ['addModelDefinitionColumn' => true]], $run($add));
+        self::assertSame(['data' => ['updateDatabaseModelRecord' => true]], $run('mutation {
+            updateDatabaseModelRecord(model: "Product", id: "1", data: {notes: "Published"})
+        }'));
+        self::assertSame('Published', $run('{ products { data(limit: 1) { notes } } }')['data']['products']['data'][0]['notes']);
+    }
+
+    private function assertExistingModelVirtualFields(App $app, User $user, callable $run): void
+    {
+        $manager = $this->createStub(Service::class);
+        $manager->method('isLogged')->willReturn(true);
+        $manager->method('getUser')->willReturn($user);
+        $allowVirtual = false;
+        $manager->method('isAllowed')->willReturnCallback(static function (string $right) use (&$allowVirtual): bool {
+            return in_array($right, ['model_definition.manage', 'user.list'], true)
+                || ($allowVirtual && $right === 'user.display_name');
+        });
+        $app->setAuthServiceFactory(static fn () => $manager);
+        $app->process(new ServerRequest(), new class implements \Psr\Http\Server\RequestHandlerInterface {
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
+            {
+                return new \Laminas\Diactoros\Response\EmptyResponse();
+            }
+        });
+        $user->first_name = 'Test';
+        $user->last_name = 'Person';
+        $user->save();
+
+        $save = <<<'GQL'
+            mutation {
+                saveModelDefinition(name: "User", table: "User", status: "published",
+                    listEnabled: true, listPermission: "user.list",
+                    updateEnabled: true, updatePermission: "user.update",
+                    fields: [
+                        {field_name: "name", readable: true,
+                            form_config: """{"input":"virtual","expression":"username","output_type":"string"}"""},
+                        {field_name: "display_name", readable: true, read_permission: "user.display_name",
+                            form_config: """{"input":"virtual","expression":"username","output_type":"string"}"""}
+                    ])
+            }
+            GQL;
+        $result = $run($save);
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        $id = $result['data']['saveModelDefinition'];
+        $definition = Sql::rows('SELECT list_enabled, update_enabled FROM ModelDefinition WHERE model_definition_id = ?', [$id])[0];
+        self::assertSame(['list_enabled' => 0, 'update_enabled' => 0], $definition);
+
+        $query = '{ app { users { data { name display_name } } } }';
+        self::assertSame('Access denied.', $run($query)['errors'][0]['message']);
+        $allowVirtual = true;
+        self::assertSame(
+            [['name' => 'Test Person', 'display_name' => $user->username]],
+            $run($query)['data']['app']['users']['data'] ?? null,
+        );
+        self::assertNull(User::Get($user->user_id)->getVirtualValue('name'));
+        self::assertSame(['data' => ['deleteModelDefinition' => true]], $run("mutation { deleteModelDefinition(id: $id) }"));
+        self::assertSame([], Sql::rows('SELECT field_name FROM ModelFieldDefinition WHERE model_definition_id = ?', [$id]));
+        $deleted = $run($query);
+        self::assertArrayHasKey('errors', $deleted, json_encode($deleted));
     }
 }

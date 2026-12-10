@@ -95,16 +95,99 @@ final class ModelDefinitionController
     #[Mutation]
     #[Logged]
     #[Right('model_definition.manage')]
+    public function addModelDefinitionColumn(int $id, string $name, string $type): bool
+    {
+        $name = trim($name);
+        $declaration = match ($type) {
+            'varchar' => 'varchar(255)',
+            'text' => 'text',
+            'int' => 'int',
+            default => throw new UserError('Choose a supported SQL column type.'),
+        };
+        if (!\Light\Framework\Model\CustomField::validName($name)) {
+            throw new UserError('Use a lowercase SQL column name.');
+        }
+
+        $table = $this->definitionTable($id);
+        if ($table === null || !in_array($table, $this->modelDefinitionTables(), true)) {
+            throw new UserError('Choose a saved model backed by a table with a single primary key.');
+        }
+
+        return Sql::withTableSchemaLock($table, function () use ($id, $name, $table, $declaration): bool {
+            if ($this->definitionTable($id) !== $table) {
+                throw new UserError('The model definition is no longer available.');
+            }
+            $this->checkPhysicalFieldName($id, $table, $name);
+            $database = Database::getDefault();
+            $columns = array_column(Sql::columns($table), null, 'name');
+            $column = array_change_key_case($columns, CASE_LOWER)[$name] ?? null;
+            if ($column === null) {
+                $identifier = Sql::identifier($table);
+                $field = Sql::identifier($name);
+                Sql::execute("ALTER TABLE {$identifier} ADD COLUMN {$field} {$declaration} NULL");
+            } elseif ($column['name'] !== $name || $column['declaration'] !== $declaration
+                || !(bool) $column['nullable'] || $column['default'] !== null || $column['extra'] !== '') {
+                throw new UserError('A SQL column with this name already exists with a different definition.');
+            }
+            // This also clears stale metadata when retrying after an earlier successful ALTER TABLE.
+            $database->clearMetadata();
+
+            return $database->transaction(function () use ($id, $name, $table): bool {
+                $current = Sql::rows('SELECT table_name FROM ModelDefinition WHERE model_definition_id = ? FOR UPDATE', [$id]);
+                if (($current[0]['table_name'] ?? null) !== $table) {
+                    throw new UserError('The model definition is no longer available.');
+                }
+                $this->checkPhysicalFieldName($id, $table, $name);
+                Sql::execute(
+                    'INSERT INTO ModelFieldDefinition (model_definition_id, field_name, readable, writable)
+                     VALUES (?, ?, 0, 0) ON DUPLICATE KEY UPDATE field_name = field_name',
+                    [$id, $name],
+                );
+                return true;
+            });
+        });
+    }
+
+    private function definitionTable(int $id): ?string
+    {
+        return Sql::rows('SELECT table_name FROM ModelDefinition WHERE model_definition_id = ?', [$id])[0]['table_name'] ?? null;
+    }
+
+    private function checkPhysicalFieldName(int $id, string $table, string $name): void
+    {
+        $fields = Sql::rows(
+            'SELECT f.model_definition_id, f.field_name, f.form_config FROM ModelFieldDefinition f
+             JOIN ModelDefinition m USING (model_definition_id)
+             WHERE BINARY m.table_name = ? AND LOWER(f.field_name) = ?',
+            [$table, $name],
+        );
+        foreach ($fields as $field) {
+            if (((int) $field['model_definition_id'] === $id && $field['field_name'] !== $name)
+                || (ModelFieldForm::decode($field['form_config'])['input'] ?? null) === 'virtual') {
+                throw new UserError('A model field with this name already exists.');
+            }
+        }
+    }
+
+    #[Mutation]
+    #[Logged]
+    #[Right('model_definition.manage')]
     public function deleteModelDefinition(int $id): bool
     {
-        return Database::getDefault()->transaction(static function () use ($id): bool {
-            $model = Sql::rows('SELECT model_definition_id FROM ModelDefinition WHERE model_definition_id = ? FOR UPDATE', [$id]);
-            if ($model === []) {
-                return false;
-            }
-            Sql::execute('DELETE FROM ModelFieldDefinition WHERE model_definition_id = ?', [$id]);
-            Sql::execute('DELETE FROM ModelDefinition WHERE model_definition_id = ?', [$id]);
-            return true;
+        $table = $this->definitionTable($id);
+        if ($table === null) {
+            return false;
+        }
+        return Sql::withTableSchemaLock($table, static function () use ($id): bool {
+            return Database::getDefault()->transaction(static function () use ($id): bool {
+                $model = Sql::rows('SELECT model_definition_id FROM ModelDefinition WHERE model_definition_id = ? FOR UPDATE', [$id]);
+                if ($model === []) {
+                    return false;
+                }
+                Sql::execute('DELETE FROM ModelFieldDefinition WHERE model_definition_id = ?', [$id]);
+                Sql::execute('DELETE FROM ModelDefinition WHERE model_definition_id = ?', [$id]);
+                return true;
+            });
         });
     }
 
@@ -154,9 +237,18 @@ final class ModelDefinitionController
         if (count($primary) !== 1) {
             throw new UserError('The table must have a supported primary key.');
         }
+        $registry = $app->getCustomFieldRegistry();
+        $extendsModel = $registry->extendsModelDefinition($name, $table);
+        if ($extendsModel) {
+            $listEnabled = false;
+            foreach ($operations as $operation => [, $permission]) {
+                $operations[$operation] = [false, $permission];
+            }
+        }
         $configured = [];
         $hasReadable = false;
         $formConfigs = [];
+        $virtualNames = [];
         $physicalColumns = array_column(Sql::columns($table), null, 'name');
         $sourceColumns = [];
         foreach ($fields as $field) {
@@ -186,8 +278,12 @@ final class ModelDefinitionController
                     || in_array(strtolower($fieldName), $reservedNames, true)) {
                     throw new UserError('Use a unique field name for a read-only Virtual Field.');
                 }
-                ModelVirtualFields::compile($config, $sourceColumns);
+                if ($extendsModel && !\Light\Framework\Model\CustomField::validName($fieldName)) {
+                    throw new UserError('Use a lowercase field name for a Virtual Field on an existing model.');
+                }
+                ModelVirtualFields::compile($config, $extendsModel ? $registry->availableColumns($name) : $sourceColumns);
                 $formConfigs[$fieldName] = json_encode(array_intersect_key($config, array_flip(['input', 'expression', 'output_type'])), JSON_THROW_ON_ERROR);
+                $virtualNames[] = strtolower($fieldName);
                 $field->writable = false;
                 $configured[$fieldName] = $field;
                 $hasReadable = $hasReadable || $field->readable;
@@ -209,67 +305,74 @@ final class ModelDefinitionController
             if (!$hasReadable) {
                 throw new UserError('Select at least one readable field before publishing the list.');
             }
-            if (!DatabaseModelSchema::canRegister($app->getSchemaFactory()->createSchema(), $name)) {
+            if (!DatabaseModelSchema::canRegister($app->createSchema(), $name)) {
                 throw new UserError('This model name conflicts with an existing GraphQL query or type.');
             }
         }
 
         $database = Database::getDefault();
         try {
-            return $database->transaction(static function () use (
-                $database, $name, $table, $status, $listEnabled, $listPermission, $configured, $id, $primary, $operations, $formConfigs
+            return Sql::withTableSchemaLock($table, static function () use (
+                $database, $name, $table, $status, $listEnabled, $listPermission, $configured, $id, $primary, $operations, $formConfigs, $virtualNames
             ): int {
-                $values = [$status, (int) $listEnabled, $listPermission === '' ? null : $listPermission];
-                if ($id === null) {
-                    Sql::execute('INSERT INTO ModelDefinition (name, table_name, primary_key_column, status, list_enabled, list_permission)
-                                  VALUES (?, ?, ?, ?, ?, ?)', [$name, $table, $primary[0]['name'], ...$values]);
-                    $id = (int) $database->connection()->lastInsertId();
-                } else {
-                    $current = Sql::rows('SELECT name, table_name FROM ModelDefinition WHERE model_definition_id = ? FOR UPDATE', [$id])[0] ?? null;
-                    if ($current === null || $current['name'] !== $name || $current['table_name'] !== $table) {
-                        throw new UserError('The model name and table are fixed after registration.');
-                    }
-                    Sql::execute('UPDATE ModelDefinition SET status = ?, list_enabled = ?, list_permission = ?, primary_key_column = ?
-                                  WHERE model_definition_id = ?', [...$values, $primary[0]['name'], $id]);
+                if ($virtualNames !== [] && array_intersect($virtualNames, array_map('strtolower', array_column(Sql::columns($table), 'name')))) {
+                    throw new UserError('Use a unique field name for a read-only Virtual Field.');
                 }
-                foreach ($operations as $operation => [$enabled, $permission]) {
-                    if ($enabled !== null) {
-                        Sql::execute("UPDATE ModelDefinition SET {$operation}_enabled = ?, {$operation}_permission = ? WHERE model_definition_id = ?",
-                            [(int) $enabled, $permission === '' ? null : $permission, $id]);
-                    }
-                }
-                foreach ($configured as $field) {
-                    $permission = trim($field->read_permission ?? '');
-                    $permission = $permission === '' ? null : $permission;
-                    Sql::execute('INSERT INTO ModelFieldDefinition (model_definition_id, field_name, readable, read_permission)
-                                  VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE readable = ?, read_permission = ?',
-                        [$id, $field->field_name, (int) $field->readable, $permission, (int) $field->readable, $permission]);
-                    if (isset($formConfigs[$field->field_name]) || $field->sortable !== null || $field->filterable !== null) {
-                        $existing = Sql::rows(
-                            'SELECT form_config FROM ModelFieldDefinition WHERE model_definition_id = ? AND field_name = ?',
-                            [$id, $field->field_name],
-                        )[0]['form_config'] ?? null;
-                        $previous = ModelFieldForm::decode($existing);
-                        $config = isset($formConfigs[$field->field_name])
-                            ? ModelFieldForm::decode($formConfigs[$field->field_name]) : $previous;
-                        foreach (['sortable', 'filterable'] as $setting) {
-                            if ($field->$setting ?? ($previous[$setting] ?? false)) {
-                                $config[$setting] = true;
-                            } else {
-                                unset($config[$setting]);
-                            }
+                return $database->transaction(static function () use (
+                    $database, $name, $table, $status, $listEnabled, $listPermission, $configured, $id, $primary, $operations, $formConfigs
+                ): int {
+                    $values = [$status, (int) $listEnabled, $listPermission === '' ? null : $listPermission];
+                    if ($id === null) {
+                        Sql::execute('INSERT INTO ModelDefinition (name, table_name, primary_key_column, status, list_enabled, list_permission)
+                                      VALUES (?, ?, ?, ?, ?, ?)', [$name, $table, $primary[0]['name'], ...$values]);
+                        $id = (int) $database->connection()->lastInsertId();
+                    } else {
+                        $current = Sql::rows('SELECT name, table_name FROM ModelDefinition WHERE model_definition_id = ? FOR UPDATE', [$id])[0] ?? null;
+                        if ($current === null || $current['name'] !== $name || $current['table_name'] !== $table) {
+                            throw new UserError('The model name and table are fixed after registration.');
                         }
-                        Sql::execute('UPDATE ModelFieldDefinition SET form_config = ? WHERE model_definition_id = ? AND field_name = ?',
-                            [$config === [] ? null : json_encode($config, JSON_THROW_ON_ERROR), $id, $field->field_name]);
+                        Sql::execute('UPDATE ModelDefinition SET status = ?, list_enabled = ?, list_permission = ?, primary_key_column = ?
+                                      WHERE model_definition_id = ?', [...$values, $primary[0]['name'], $id]);
                     }
-                    if ($field->writable !== null) {
-                        $writePermission = trim($field->write_permission ?? '');
-                        Sql::execute('UPDATE ModelFieldDefinition SET writable = ?, write_permission = ?
-                                      WHERE model_definition_id = ? AND field_name = ?',
-                            [(int) $field->writable, $writePermission === '' ? null : $writePermission, $id, $field->field_name]);
+                    foreach ($operations as $operation => [$enabled, $permission]) {
+                        if ($enabled !== null) {
+                            Sql::execute("UPDATE ModelDefinition SET {$operation}_enabled = ?, {$operation}_permission = ? WHERE model_definition_id = ?",
+                                [(int) $enabled, $permission === '' ? null : $permission, $id]);
+                        }
                     }
-                }
-                return $id;
+                    foreach ($configured as $field) {
+                        $permission = trim($field->read_permission ?? '');
+                        $permission = $permission === '' ? null : $permission;
+                        Sql::execute('INSERT INTO ModelFieldDefinition (model_definition_id, field_name, readable, read_permission)
+                                      VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE readable = ?, read_permission = ?',
+                            [$id, $field->field_name, (int) $field->readable, $permission, (int) $field->readable, $permission]);
+                        if (isset($formConfigs[$field->field_name]) || $field->sortable !== null || $field->filterable !== null) {
+                            $existing = Sql::rows(
+                                'SELECT form_config FROM ModelFieldDefinition WHERE model_definition_id = ? AND field_name = ?',
+                                [$id, $field->field_name],
+                            )[0]['form_config'] ?? null;
+                            $previous = ModelFieldForm::decode($existing);
+                            $config = isset($formConfigs[$field->field_name])
+                                ? ModelFieldForm::decode($formConfigs[$field->field_name]) : $previous;
+                            foreach (['sortable', 'filterable'] as $setting) {
+                                if ($field->$setting ?? ($previous[$setting] ?? false)) {
+                                    $config[$setting] = true;
+                                } else {
+                                    unset($config[$setting]);
+                                }
+                            }
+                            Sql::execute('UPDATE ModelFieldDefinition SET form_config = ? WHERE model_definition_id = ? AND field_name = ?',
+                                [$config === [] ? null : json_encode($config, JSON_THROW_ON_ERROR), $id, $field->field_name]);
+                        }
+                        if ($field->writable !== null) {
+                            $writePermission = trim($field->write_permission ?? '');
+                            Sql::execute('UPDATE ModelFieldDefinition SET writable = ?, write_permission = ?
+                                          WHERE model_definition_id = ? AND field_name = ?',
+                                [(int) $field->writable, $writePermission === '' ? null : $writePermission, $id, $field->field_name]);
+                        }
+                    }
+                    return $id;
+                });
             });
         } catch (PDOException $error) {
             if (($error->errorInfo[1] ?? null) === 1062) {

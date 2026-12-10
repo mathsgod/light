@@ -46,7 +46,7 @@ final class ScreenRegistry
         if ($route === null) {
             return DatabaseModelSchema::screenRoute(
                 $path,
-                $app->getSchemaFactory()->createSchema(...),
+                $app->createSchema(...),
                 fn (string $permission): bool => $user->isGranted($app, $permission),
             );
         }

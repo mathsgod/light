@@ -79,9 +79,10 @@ class App
 
     #[Field(outputType: "[String]")]
     #[Logged]
-    public function getCustomFieldModels()
+    public function getCustomFieldModels(#[Autowire] LightApp $app): array
     {
-        return CustomField::models();
+        $registry = $app->getCustomFieldRegistry();
+        return array_values(array_filter(CustomField::models(), $registry->usesCustomFields(...)));
     }
 
     #[Field]
